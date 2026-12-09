@@ -48,7 +48,9 @@ Page({
     maxSaving: null,
     savingRate: '',
     stale: false,
-    hasQuotes: false
+    hasQuotes: false,
+    // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'loading'
   },
 
   onLoad: function (options) {
@@ -66,16 +68,17 @@ Page({
   load: function (done) {
     const self = this;
     if (!this.data.merchantId) {
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadState: 'empty' });
       toast('缺少商家参数');
       if (done) done();
       return;
     }
-    this.setData({ loading: true });
+    this.setData({ loading: true, loadState: 'loading' });
     call('comparePrices', { merchantId: this.data.merchantId }).then(function (s) {
       if (!s) throw new Error('比价结果为空');
       const slots = alignQuotes(s.quotes, s.bestQuote);
       const best = s.bestQuote;
+      const hasQuotes = slots.some(function (x) { return !x.missing; });
       self.setData({
         merchantName: (best && best.merchantId) ? '' : (s.merchantId || ''),
         slots: slots,
@@ -85,18 +88,21 @@ Page({
         maxSaving: s.maxSaving,
         savingRate: s.savingRate || '',
         stale: !!s.stale,
-        hasQuotes: slots.some(function (x) { return !x.missing; }),
-        loading: false
+        hasQuotes: hasQuotes,
+        loading: false,
+        loadState: hasQuotes ? 'ready' : 'empty'
       });
       // 商家名按需从 getMerchants 补齐（不影响比价真值）。
       self.loadMerchantName(s.merchantId);
       if (done) done();
     }).catch(function (err) {
-      self.setData({ loading: false, slots: alignQuotes([], null) });
+      self.setData({ loading: false, loadState: 'error', slots: alignQuotes([], null) });
       toast((err && err.message) || '比价加载失败');
       if (done) done();
     });
   },
+
+  onRetry: function () { this.load(); },
 
   loadMerchantName: function (id) {
     const self = this;

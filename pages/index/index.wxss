@@ -38,3 +38,13 @@
 .weather { margin-top: 10rpx; text-align: center; font-size: 24rpx; color: var(--ink-2); }
 .quick-links { display: flex; justify-content: center; gap: 32rpx; margin-top: 24rpx; }
 .quick { font-size: 24rpx; color: var(--primary); }
+
+/* v1.3 转盘三态浮层 */
+.wheel-state {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  z-index: 6; width: 76%; padding: 30rpx 20rpx; border-radius: 24rpx;
+  background: rgba(255,247,240,.92); text-align: center; color: var(--ink-2);
+}
+.wheel-state .state-title { font-size: 30rpx; font-weight: 600; color: var(--ink); }
+.wheel-state .state-desc { font-size: 24rpx; margin-top: 10rpx; }
+.wheel-state .state-retry { display: inline-block; margin-top: 20rpx; padding: 12rpx 40rpx; background: var(--primary); color: #fff; border-radius: 40rpx; font-size: 26rpx; }

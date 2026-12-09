@@ -41,15 +41,31 @@
           data-category="{{item}}" bindtap="onCategoryTap">{{item}}</view>
   </scroll-view>
 
-  <!-- Canvas 转盘 -->
+  <!-- Canvas 转盘（onLoad 始终渲染，供 canvas 节点查询；三态叠加提示） -->
   <view class="wheel-area">
     <view class="pointer"></view>
     <canvas type="2d" id="wheelCanvas" class="wheel-canvas" bindtap="onWheelTap"></canvas>
     <view class="go" bindtap="onGoTap">GO</view>
+    <!-- v1.3 §6.3 三态：加载骨架 / 空态 / 错误态 -->
+    <view wx:if="{{loadState === 'loading'}}" class="wheel-state">
+      <view class="state-title">转盘加载中…</view>
+      <view class="state-desc">正在为你挑选候选商家</view>
+    </view>
+    <view wx:elif="{{loadState === 'empty'}}" class="wheel-state">
+      <view class="state-emoji">🍽️</view>
+      <view class="state-title">暂无候选商家</view>
+      <view class="state-desc">试试切换场景/分类，或放宽筛选条件</view>
+    </view>
+    <view wx:elif="{{loadState === 'error'}}" class="wheel-state">
+      <view class="state-emoji">⚠️</view>
+      <view class="state-title">加载失败</view>
+      <view class="state-desc">网络开小差了，请稍后重试</view>
+      <view class="state-retry" bindtap="onRetry">重试</view>
+    </view>
   </view>
 
-  <button class="btn-primary spin-btn" bindtap="onSpinTap" disabled="{{spinning}}">
-    {{spinning ? '转盘旋转中…' : '🎯 开始转盘'}}
+  <button class="btn-primary spin-btn" bindtap="onSpinTap" disabled="{{spinning || loadState !== 'ready'}}">
+    {{spinning ? '转盘旋转中…' : (loadState !== 'ready' ? '暂无候选商家' : '🎯 开始转盘')}}
   </button>
 
   <!-- 条件卡 -->

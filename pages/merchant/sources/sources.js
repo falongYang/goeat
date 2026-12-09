@@ -1,6 +1,9 @@
 // pages/merchant/sources/sources.js
-// 商家来源聚合与去重展示页（v1.2）
-// 唯一口径源：/Users/loganyang/project_idea/goeat/CONTRACT.md §2.1 / §2.2 / §2.3 / §3 / §4
+// 商家来源聚合与去重展示页（v1.3：loading/empty/error 三态 + 重试 + nav 跳转）
+// 唯一口径源：/Users/loganyang/project_idea/goeat/CONTRACT.md §2.1 / §2.2 / §2.3 / §3 / §4 / §6.3 / §6.4
+
+// v1.3 统一跳转服务（CONTRACT §6.3）
+var nav = require('../../../services/nav.js');
 
 // 平台中文名映射（页面内常量）
 const PLATFORM_LABELS = {
@@ -34,7 +37,7 @@ const CLAIM_STATE_LABELS = {
   suspended: '已暂停'
 };
 
-// services/** 由 shared-utils 实现，页面按冻结接口调用；不在页面内 import fixtures（CONTRACT §1.3）
+// services/cloud.js 由 shared-utils 实现，页面按冻结接口调用；不在页面内 import fixtures（CONTRACT §1.3）
 function callFunction(name, data) {
   var cloud = null;
   try {
@@ -89,7 +92,10 @@ Page({
   data: {
     merchants: [],
     total: 0,
+    // 三态（CONTRACT §6.3）：loading / empty（merchants 为空且 !loading && !error）/ error
     loading: true,
+    error: false,
+    errorMsg: '',
     // 待裁决候选数占位：调用成功才显示，失败隐藏
     showCandidateCount: false,
     pendingCandidateCount: 0
@@ -108,10 +114,16 @@ Page({
     });
   },
 
+  // 错误态重试按钮（CONTRACT §6.3）
+  onRetry: function () {
+    this.loadMerchants();
+    this.loadCandidates();
+  },
+
   // 进入时拉取商家（含来源与绑定），展示由服务端返回的聚合结果，前端不自行合并（CONTRACT §1.2）
   loadMerchants: function (done) {
     var self = this;
-    this.setData({ loading: true });
+    this.setData({ loading: true, error: false, errorMsg: '' });
     var p;
     try {
       p = callFunction('getMerchants', {
@@ -124,7 +136,7 @@ Page({
       });
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '加载失败', icon: 'none' });
-      this.setData({ loading: false });
+      this.setData({ loading: false, error: true, errorMsg: (err && err.message) || '加载失败，请重试' });
       if (done) done();
       return;
     }
@@ -133,11 +145,13 @@ Page({
       self.setData({
         merchants: list.map(mapMerchant),
         total: (res && res.total) || list.length,
-        loading: false
+        loading: false,
+        error: false,
+        errorMsg: ''
       });
     }).catch(function (err) {
       wx.showToast({ title: (err && err.message) || '加载来源失败', icon: 'none' });
-      self.setData({ loading: false });
+      self.setData({ loading: false, error: true, errorMsg: (err && err.message) || '加载来源失败，请重试' });
     }).then(function () {
       if (done) done();
     });
@@ -169,5 +183,10 @@ Page({
     var item = this.data.merchants[idx];
     if (!item) return;
     this.setData({ ['merchants[' + idx + '].expanded']: !item.expanded });
+  },
+
+  // 空态引导：跳认领页（统一走 nav，CONTRACT §6.3）
+  goClaim: function () {
+    nav.toClaim();
   }
 });

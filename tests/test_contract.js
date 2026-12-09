@@ -9,13 +9,18 @@ const root = path.join(__dirname, '..');
 
 function run() {
   const contract = fs.readFileSync(path.join(root, 'CONTRACT.md'), 'utf8');
-  assert.ok(contract.includes('v1.2') || contract.includes('1.2'), '契约版本为 v1.2');
+  assert.ok(contract.includes('v1.3') || contract.includes('v1.2'), '契约版本为 v1.2+');
   assert.ok(contract.includes('wxdeababf4e98c7ed8'), 'AppID 正确');
   assert.ok(contract.includes('falongYang/goeat'), 'GitHub 仓库正确');
 
   // 15 个云函数签名齐全
-  const requiredFns = ['getMerchants','getWeather','recordHistory','getRecommend','toggleFavorite','comparePrices','claimCoupons','invalidatePriceCache','watchPrice','upsertMerchantProfile','claimMerchant','bindPlatformEntry','listMergeCandidates','resolveMerge','splitEntity'];
+  const requiredFns = ['getMerchants','getWeather','recordHistory','getRecommend','toggleFavorite','comparePrices','claimCoupons','invalidatePriceCache','watchPrice','upsertMerchantProfile','claimMerchant','bindPlatformEntry','listMergeCandidates','resolveMerge','splitEntity','getOpenid'];
   requiredFns.forEach(fn => assert.ok(contract.includes(fn), '契约含云函数 ' + fn));
+
+  // v1.3 服务层文件存在
+  ['services/auth.js','services/providers.js','services/nav.js'].forEach(f => {
+    assert.ok(fs.existsSync(path.join(root, f)), 'v1.3 服务文件存在: ' + f);
+  });
 
   // 10 个页面在 app.json 注册
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));

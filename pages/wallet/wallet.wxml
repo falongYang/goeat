@@ -28,7 +28,18 @@
         <view class="muted">{{item.channelName}} · 至 {{item.validTo}}</view>
       </view>
     </view>
-    <view wx:if="{{!available.length}}" class="empty">暂无可用券，点上方按钮领取</view>
+    <!-- v1.3 §6.3 三态：空态引导 / 错误重试 -->
+    <view wx:if="{{loadState === 'empty'}}" class="state-view">
+      <view class="state-emoji">🎟️</view>
+      <view class="state-title">卡包还是空的</view>
+      <view class="state-desc">点上方「领取可用券」即可领券；开启自动领券后新券会自动入包</view>
+    </view>
+    <view wx:elif="{{loadState === 'error'}}" class="state-view">
+      <view class="state-emoji">⚠️</view>
+      <view class="state-title">券信息加载失败</view>
+      <view class="state-desc">网络开小差了，请稍后重试</view>
+      <view class="state-retry" bindtap="onRetry">重试</view>
+    </view>
   </view>
 
   <view class="card" bindtap="onChannelTip">

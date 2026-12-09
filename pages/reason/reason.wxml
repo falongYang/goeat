@@ -1,7 +1,23 @@
 <!--pages/reason/reason.wxml-->
 <view class="page reason-page">
-  <view wx:if="{{loading}}" class="empty">加载中…</view>
-  <block wx:if="{{!loading}}">
+  <!-- v1.3 §6.3 三态：加载骨架 / 空态 / 错误重试 -->
+  <block wx:if="{{loadState === 'loading'}}">
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-line long"></view><view class="skel-line"></view></view>
+    <view class="skeleton-card"><view class="skel-line long"></view></view>
+  </block>
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">📋</view>
+    <view class="state-title">暂无决策理由</view>
+    <view class="state-desc">未找到该商家的命中理由，可能商家信息已更新</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">理由加载失败</view>
+    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+  <block wx:if="{{loadState === 'ready'}}">
     <view class="card head">
       <view class="h1">📋 为什么是它</view>
       <view wx:if="{{merchant}}" class="muted">{{merchant.name}} · ⭐ {{merchant.rating}} · 人均 ¥{{merchant.avgPrice}}</view>

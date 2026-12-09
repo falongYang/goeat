@@ -1,7 +1,22 @@
 <!--pages/merchant/detail/detail.wxml-->
 <view class="page detail-page">
-  <view wx:if="{{loading}}" class="empty">加载中…</view>
-  <block wx:if="{{merchant}}">
+  <!-- v1.3 §6.3 三态：加载骨架 / 空态 / 错误重试 -->
+  <block wx:if="{{loadState === 'loading'}}">
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-block"></view><view class="skel-line long"></view></view>
+  </block>
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">🏪</view>
+    <view class="state-title">未找到该商家</view>
+    <view class="state-desc">商家可能已下架或链接失效</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">详情加载失败</view>
+    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+  <block wx:if="{{merchant && loadState === 'ready'}}">
     <view class="card hero-card">
       <view class="row between">
         <view class="h1">{{merchant.name}}</view>

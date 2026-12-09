@@ -67,19 +67,72 @@ exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
 `;
 }
 
+/**
+ * getOpenid（v1.3）：专用自包含入口，不走共享运行时 wrap。
+ * 契约 CONTRACT.md §6.1：openid 取 wx-server-sdk 的 getWXContext().OPENID；
+ * 拿不到返回 {code:500,message:'openid unavailable'}；不落日志、不返回任何敏感字段。
+ * wx-server-sdk 用 try/catch 降级，本地无 SDK/无云上下文时返回失败包络（不抛错、不打印）。
+ */
+function buildGetOpenidIndex() {
+  return `'use strict';
+
+/**
+ * goeat 云函数：getOpenid（v1.3）
+ * 契约：CONTRACT.md v1.3 §6.1 —— 返回真实微信 OPENID。
+ * 不落日志、不返回任何敏感字段。
+ * 本文件由 cloudfunctions/generate.js 生成，请勿手工编辑。
+ */
+
+let cloud = null;
+try {
+  // eslint-disable-next-line global-require
+  const sdk = require('wx-server-sdk');
+  cloud = sdk || null;
+  if (cloud && typeof cloud.init === 'function') {
+    try {
+      cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV || 'goeat-env' });
+    } catch (_e) {
+      // 未配置云环境时忽略；getWXContext 无 OPENID 会走失败包络
+    }
+  }
+} catch (_e) {
+  cloud = null;
+}
+
+exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
+  try {
+    if (!cloud || typeof cloud.getWXContext !== 'function') {
+      return { code: 500, message: 'openid unavailable' };
+    }
+    const openid = cloud.getWXContext().OPENID;
+    if (!openid) return { code: 500, message: 'openid unavailable' };
+    return { code: 0, data: { openid } };
+  } catch (_e) {
+    // 静默失败：不记录异常内容（避免泄漏敏感信息），统一失败包络
+    return { code: 500, message: 'openid unavailable' };
+  }
+};
+`;
+}
+
+// 全部 16 个云函数：15 个走共享运行时 wrap，getOpenid 走专用入口。
+const ALL_FUNCTIONS = Object.keys(HANDLERS).concat(['getOpenid']);
+const SPECIAL_BUILDERS = { getOpenid: buildGetOpenidIndex };
+
 // 夹具随每个云函数一起打包：云端 __dirname 上两级没有 data/fixtures，
 // 必须把 data/fixtures/*.json 复制进各函数目录，配合 runtime 的本地优先解析。
 const FIXTURE_FILES = fs.readdirSync(FIXTURES_SRC).filter((f) => f.endsWith('.json'));
 
 let count = 0;
-for (const name of Object.keys(HANDLERS)) {
+for (const name of ALL_FUNCTIONS) {
   const dir = path.join(DIR, name);
   fs.mkdirSync(dir, { recursive: true });
   const indexPath = path.join(dir, 'index.js');
   const pkgPath = path.join(dir, 'package.json');
-  fs.writeFileSync(indexPath, buildIndex(name), 'utf8');
+  const build = SPECIAL_BUILDERS[name] || buildIndex;
+  fs.writeFileSync(indexPath, build(name), 'utf8');
   fs.writeFileSync(pkgPath, PACKAGE_JSON, 'utf8');
-  // 复制夹具到 <fn>/data/fixtures/，使函数自包含
+  // 复制夹具到 <fn>/data/fixtures/，使函数自包含（getOpenid 虽不用夹具也统一复制）
   const fixtureDest = path.join(dir, 'data', 'fixtures');
   fs.mkdirSync(fixtureDest, { recursive: true });
   for (const f of FIXTURE_FILES) {

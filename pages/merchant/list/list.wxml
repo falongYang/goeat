@@ -16,9 +16,26 @@
     <view class="filter-btn" bindtap="onFilterTap">🎛️ 筛选</view>
   </view>
 
-  <view wx:if="{{list.length === 0 && !loading}}" class="empty">暂无符合条件的商家</view>
+  <!-- v1.3 §6.3 三态：加载骨架 / 空态引导 / 错误重试 -->
+  <block wx:if="{{loadState === 'loading'}}">
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-line long"></view><view class="skel-line"></view></view>
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-line long"></view><view class="skel-line"></view></view>
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-line long"></view><view class="skel-line"></view></view>
+  </block>
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">🔍</view>
+    <view class="state-title">暂无符合条件的商家</view>
+    <view class="state-desc">试试切换场景，或点「筛选」放宽预算/评分/距离条件</view>
+    <view class="state-retry" bindtap="onFilterTap">去筛选</view>
+  </view>
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">商家加载失败</view>
+    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
 
-  <view wx:for="{{list}}" wx:key="id" class="card merchant" data-id="{{item.id}}" bindtap="onTap">
+  <view wx:if="{{loadState === 'ready'}}" wx:for="{{list}}" wx:key="id" class="card merchant" data-id="{{item.id}}" bindtap="onTap">
     <view class="row between">
       <view class="name">{{item.name}}</view>
       <view wx:if="{{item.sources && item.sources.length}}" class="source-badge">{{item.sources.length}} 来源</view>
@@ -38,6 +55,6 @@
     </view>
   </view>
 
-  <view wx:if="{{loading}}" class="empty">加载中…</view>
-  <view wx:elif="{{!hasMore && list.length}}" class="empty">已加载全部 {{total}} 家</view>
+  <view wx:if="{{loadState === 'ready' && loading}}" class="empty">加载更多…</view>
+  <view wx:elif="{{loadState === 'ready' && !hasMore}}" class="empty">已加载全部 {{total}} 家</view>
 </view>

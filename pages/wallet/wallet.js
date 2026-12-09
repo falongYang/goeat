@@ -1,6 +1,9 @@
 /* pages/wallet/wallet.js —— 卡包：领券/可用券/未授权渠道/券面额合计 */
 const app = getApp();
 
+// v1.3 §6.1：身份统一走 services/auth.js（内含 globalData→云函数→稳定 mock 与 TTL/并发合并）。
+const auth = require('../../services/auth.js');
+
 function call(name, data) {
   let cloud;
   try { cloud = require('../../services/cloud.js'); } catch (e) {
@@ -10,16 +13,6 @@ function call(name, data) {
 }
 function util() {
   try { return require('../../services/util.js') || {}; } catch (e) { return {}; }
-}
-function getOpenid() {
-  let auth = null;
-  try { auth = require('../../services/auth.js'); } catch (e) { /* 降级 */ }
-  if (auth && typeof auth.getOpenid === 'function') {
-    return Promise.resolve(auth.getOpenid()).catch(function () {
-      return 'mock-openid-' + Date.now();
-    });
-  }
-  return Promise.resolve((app && app.globalData && app.globalData.openid) || 'mock-openid-' + Date.now());
 }
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
@@ -38,7 +31,9 @@ Page({
     totalFaceValue: 0,
     autoCoupon: false,
     claiming: false,
-    lastResult: null
+    lastResult: null,
+    // v1.3 §6.3 三态：'empty'（空卡包） | 'error'（领券失败） | 'ready'（有券）
+    loadState: 'empty'
   },
 
   onLoad: function () {
@@ -68,7 +63,8 @@ Page({
     this.setData({
       available: list,
       unauthorized: unauthorized || [],
-      totalFaceValue: total
+      totalFaceValue: total,
+      loadState: list.length ? 'ready' : 'empty'
     });
   },
 
@@ -76,7 +72,7 @@ Page({
     const self = this;
     if (this.data.claiming) return;
     this.setData({ claiming: true });
-    getOpenid().then(function (openid) {
+    auth.getOpenid().then(function (openid) {
       // 简化三条件：openid 有效 + 自动领券开关（用户可在「我的」打开）+ 渠道授权。
       // 这里由按钮显式触发，等价于用户授权；渠道列表为全部 5 个，未授权渠道由后端部分降级。
       const channels = ALL_CHANNELS.map(function (c) { return c.key; });
@@ -120,10 +116,12 @@ Page({
         });
       });
     }).catch(function (err) {
-      self.setData({ claiming: false });
+      self.setData({ claiming: false, loadState: self.data.available.length ? 'ready' : 'error' });
       toast((err && err.message) || '领券失败');
     });
   },
+
+  onRetry: function () { this.loadCoupons(); },
 
   onChannelTip: function () {
     const list = this.data.unauthorized;

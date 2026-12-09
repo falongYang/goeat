@@ -9,6 +9,13 @@
     <button wx:if="{{!loggedIn}}" class="login-btn" bindtap="onLogin">登录</button>
   </view>
 
+  <!-- v1.3 §6.3 未登录引导态（空态提示 + 授权引导） -->
+  <view wx:if="{{!loggedIn}}" class="state-view auth-tip">
+    <view class="state-emoji">🔐</view>
+    <view class="state-title">登录后解锁更多</view>
+    <view class="state-desc">登录可使用收藏、卡包与自动领券；授权后将引导订阅消息与定位权限</view>
+  </view>
+
   <view class="card stats">
     <view class="stat" bindtap="onFavorites"><view class="num">{{favoriteCount}}</view><view class="muted">收藏商家</view></view>
     <view class="stat" bindtap="onWallet"><view class="num">{{couponCount}}</view><view class="muted">卡包券数</view></view>

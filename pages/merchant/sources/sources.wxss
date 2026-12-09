@@ -4,6 +4,31 @@
 .candidate-hint { display: block; margin-top: 12rpx; }
 .candidate-num { color: #FF6B35; font-weight: 700; }
 
+/* 三态：加载 / 错误（重试）/ 空态（引导） */
+.state-box {
+  padding: 64rpx 32rpx; text-align: center;
+}
+.state-spinner {
+  width: 48rpx; height: 48rpx; margin: 0 auto 20rpx;
+  border: 6rpx solid #FFE1D3; border-top-color: #FF6B35;
+  border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.state-icon {
+  width: 72rpx; height: 72rpx; line-height: 72rpx; margin: 0 auto 20rpx;
+  border-radius: 50%; background: rgba(255,107,53,.1);
+  color: #FF6B35; font-size: 40rpx; font-weight: 700;
+}
+.state-text { font-size: 28rpx; color: #1F2430; line-height: 1.6; }
+.state-sub { font-size: 24rpx; color: #9BA3AF; line-height: 1.6; margin-top: 12rpx; }
+.state-btn {
+  margin-top: 24rpx; display: inline-block;
+  background: #FF6B35; color: #FFFFFF;
+  border-radius: 20rpx; font-size: 28rpx; font-weight: 600;
+  padding: 14rpx 48rpx;
+}
+.state-btn::after { border: none; }
+
 .merchant-card { padding: 24rpx; }
 .claim-tag { font-size: 22rpx; border-radius: 8rpx; padding: 4rpx 12rpx; }
 .claim-yes { color: #FF6B35; background: rgba(255,107,53,.1); }

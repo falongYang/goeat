@@ -15,7 +15,7 @@ const NAMES = [
   'getMerchants', 'getWeather', 'recordHistory', 'getRecommend', 'toggleFavorite',
   'comparePrices', 'claimCoupons', 'invalidatePriceCache', 'watchPrice',
   'upsertMerchantProfile', 'claimMerchant', 'bindPlatformEntry',
-  'listMergeCandidates', 'resolveMerge', 'splitEntity',
+  'listMergeCandidates', 'resolveMerge', 'splitEntity', 'getOpenid',
 ];
 const fn = {};
 for (const n of NAMES) fn[n] = load(n);
@@ -139,10 +139,24 @@ const ok = (res, label) => {
   assert.ok(split.entities.length >= 2, 'split produces entities');
   console.log('PASS listMergeCandidates/resolveMerge/splitEntity');
 
-  // 11. 所有函数均 exports.main 且包络一致（上面已逐项覆盖）
+  // 11. getOpenid（v1.3）：本地无 wx-server-sdk 时应静态降级为失败包络，不抛错、不泄漏字段
+  const go = await fn.getOpenid.main({});
+  assert.ok(go && typeof go.code === 'number' && Number.isInteger(go.code), 'getOpenid envelope code');
+  if (go.code === 0) {
+    assert.ok(go.data && typeof go.data.openid === 'string' && go.data.openid.length > 0, 'getOpenid data.openid');
+    assert.equal(Object.keys(go.data).length, 1, 'getOpenid only returns openid');
+  } else {
+    assert.equal(go.code, 500, 'getOpenid degraded code');
+    assert.equal(go.message, 'openid unavailable', 'getOpenid degraded message');
+    assert.equal(go.data, undefined, 'getOpenid degraded has no data/sensitive fields');
+  }
+  console.log('PASS getOpenid: degraded envelope, no sensitive fields');
+
+  // 12. 所有函数均 exports.main 且包络一致（上面已逐项覆盖）
+  assert.equal(NAMES.length, 16, '16 cloud functions in NAMES');
   for (const n of NAMES) assert.equal(typeof fn[n].main, 'function', `${n}.main missing`);
 
-  console.log('\nALL SMOKE TESTS PASSED (15 cloud functions)');
+  console.log('\nALL SMOKE TESTS PASSED (16 cloud functions)');
 })().catch((err) => {
   console.error('SMOKE FAILED:', err && err.stack ? err.stack : err);
   process.exitCode = 1;

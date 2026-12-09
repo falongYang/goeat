@@ -27,3 +27,21 @@ view, text, button, input { box-sizing: border-box; }
 .between { justify-content: space-between; }
 .tag { display: inline-block; font-size: 22rpx; color: var(--primary); background: rgba(255,107,53,.1); border-radius: 8rpx; padding: 4rpx 12rpx; margin-right: 10rpx; }
 .empty { text-align: center; color: var(--ink-2); padding: 60rpx 0; font-size: 26rpx; }
+
+/* v1.3 统一三态：loading / empty / error */
+.state-view { text-align: center; padding: 70rpx 30rpx; color: var(--ink-2); }
+.state-emoji { font-size: 64rpx; line-height: 1.2; margin-bottom: 16rpx; }
+.state-title { font-size: 30rpx; font-weight: 600; color: var(--ink); margin-bottom: 10rpx; }
+.state-desc { font-size: 24rpx; line-height: 1.6; }
+.state-retry {
+  display: inline-block; margin-top: 24rpx; padding: 14rpx 44rpx;
+  color: #fff; background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  border-radius: 44rpx; font-size: 28rpx; font-weight: 600;
+}
+/* 加载骨架：闪烁占位块 */
+.skeleton-card { background: var(--card); border-radius: 20rpx; padding: 24rpx; margin-bottom: 20rpx; }
+.skel-line { height: 28rpx; border-radius: 14rpx; background: #F1ECE6; margin: 14rpx 0; animation: skel-blink 1.2s ease-in-out infinite; }
+.skel-line.short { width: 55%; }
+.skel-line.long { width: 85%; }
+.skel-block { height: 180rpx; border-radius: 16rpx; background: #F1ECE6; animation: skel-blink 1.2s ease-in-out infinite; }
+@keyframes skel-blink { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }

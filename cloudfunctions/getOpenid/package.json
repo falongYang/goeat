@@ -1,0 +1,7 @@
+{
+  "name": "goeat-cloudfunction",
+  "version": "1.0.0",
+  "description": "goeat 云函数（内联共享运行时，零外部依赖，wx-server-sdk 可选降级）",
+  "main": "index.js",
+  "dependencies": {}
+}

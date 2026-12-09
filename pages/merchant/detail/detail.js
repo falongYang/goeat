@@ -9,21 +9,14 @@ function call(name, data) {
   }
   return Promise.resolve(cloud.callFunction(name, data));
 }
+// v1.3 §6.1：身份统一走 services/auth.js；§6.3：跳转统一走 services/nav.js。
+const auth = require('../../../services/auth.js');
+const nav = require('../../../services/nav.js');
 function util() {
   try { return require('../../../services/util.js') || {}; } catch (e) { return {}; }
 }
 function label(u, fn, fallback) {
   return typeof u[fn] === 'function' ? u[fn] : fallback;
-}
-function getOpenid() {
-  let auth = null;
-  try { auth = require('../../../services/auth.js'); } catch (e) { /* 降级 */ }
-  if (auth && typeof auth.getOpenid === 'function') {
-    return Promise.resolve(auth.getOpenid()).catch(function () {
-      return 'mock-openid-' + Date.now();
-    });
-  }
-  return Promise.resolve((app && app.globalData && app.globalData.openid) || 'mock-openid-' + Date.now());
 }
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
@@ -48,6 +41,8 @@ Page({
     bindings: [],
     favorited: false,
     loading: true,
+    // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'loading',
     priceSummary: null
   },
 
@@ -65,14 +60,14 @@ Page({
 
   load: function () {
     const self = this;
-    this.setData({ loading: true });
+    this.setData({ loading: true, loadState: 'loading' });
     call('getMerchants', {
       limit: 100, offset: 0, includeSources: true, includeBindings: true
     }).then(function (res) {
       const list = (res && res.list) || [];
       const m = list.find(function (x) { return x.id === self.merchantId; });
       if (!m) {
-        self.setData({ loading: false });
+        self.setData({ loading: false, loadState: 'empty' });
         toast('未找到该商家');
         return;
       }
@@ -94,17 +89,18 @@ Page({
         sources: sources,
         bindings: bindings,
         priceSummary: m.priceSummary || null,
-        loading: false
+        loading: false,
+        loadState: 'ready'
       });
     }).catch(function (err) {
-      self.setData({ loading: false });
+      self.setData({ loading: false, loadState: 'error' });
       toast((err && err.message) || '详情加载失败');
     });
   },
 
   onToggleFavorite: function () {
     const self = this;
-    getOpenid().then(function (openid) {
+    auth.getOpenid().then(function (openid) {
       return call('toggleFavorite', { openid: openid, merchantId: self.merchantId });
     }).then(function (res) {
       const fav = !!(res && res.favorited);
@@ -123,11 +119,11 @@ Page({
   },
 
   onCompare: function () {
-    wx.navigateTo({ url: '/pages/compare/compare?merchantId=' + encodeURIComponent(this.merchantId) });
+    nav.toCompare(this.merchantId);
   },
 
   onReason: function () {
-    wx.navigateTo({ url: '/pages/reason/reason?merchantId=' + encodeURIComponent(this.merchantId) });
+    nav.toReason(this.merchantId);
   },
 
   onNavigate: function () {
@@ -164,6 +160,8 @@ Page({
 
   onSourcesTap: function () {
     // 商家来源明细页由 merchant-ui 负责，此处仅做入口跳转（不写该目录）。
-    wx.navigateTo({ url: '/pages/merchant/sources/sources?id=' + encodeURIComponent(this.merchantId) });
-  }
+    nav.toSources(this.merchantId);
+  },
+
+  onRetry: function () { this.load(); }
 });

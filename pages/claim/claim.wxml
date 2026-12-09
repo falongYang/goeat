@@ -55,6 +55,7 @@
     <view class="form-item">
       <text class="label">店铺 / 团购 URL</text>
       <input class="input" data-key="bindUrl" value="{{bindUrl}}" bindinput="onInput" placeholder="https://…（限白名单域名）" />
+      <view class="muted hint-line">仅支持官方域名：{{allowedDomainText}}</view>
     </view>
     <view class="form-item">
       <text class="label">凭证摘要</text>
@@ -64,9 +65,11 @@
     <view wx:if="{{bindState}}" class="result-box">
       <view class="result-line">绑定状态：<text class="result-value">{{bindStateText}}</text></view>
       <view wx:if="{{bindUrlDisplay}}" class="result-line url-line">入口：<text class="result-value">{{bindUrlDisplay}}</text></view>
+      <view wx:if="{{bindUrlDisplay}}" class="copy-btn" data-url="{{bindUrlDisplay}}" bindtap="copyUrl">复制链接</view>
     </view>
   </view>
 
   <!-- 查看我绑定的来源 -->
   <button class="link-entry" bindtap="goSources">查看我绑定的来源 <text class="entry-arrow">›</text></button>
+  <button class="link-entry secondary" bindtap="goList">逛逛商家列表 <text class="entry-arrow">›</text></button>
 </view>

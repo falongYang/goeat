@@ -1,5 +1,7 @@
 /* pages/filter/filter.js —— 转盘/商家筛选条件 */
 const app = getApp();
+// v1.3 §6.3：跳转统一走 services/nav.js。
+const nav = require('../../services/nav.js');
 
 const PEOPLE = ['不限', '1人', '2-3人', '3-5人', '6人以上'];
 const BUDGETS = ['不限', '20以下', '20-50', '50-100', '100以上'];
@@ -47,7 +49,7 @@ Page({
     const pages = getCurrentPages();
     const listPage = pages.find(function (p) { return p.route === 'pages/merchant/list/list'; });
     if (listPage) listPage._dirty = true;
-    wx.navigateBack();
+    nav.back(1);
   },
 
   onReset: function () {

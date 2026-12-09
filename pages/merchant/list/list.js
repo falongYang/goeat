@@ -9,6 +9,8 @@ function call(name, data) {
   }
   return Promise.resolve(cloud.callFunction(name, data));
 }
+// v1.3 §6.3：跳转统一走 services/nav.js（tabBar 页自动 switchTab）。
+const nav = require('../../../services/nav.js');
 function util() {
   try { return require('../../../services/util.js') || {}; } catch (e) { return {}; }
 }
@@ -26,6 +28,8 @@ Page({
     page: 0,
     hasMore: true,
     loading: false,
+    // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'loading',
     scene: '吃什么',
     scenes: ['全部', '吃什么', '去哪玩', '喝什么', '聚会游'],
     query: ''
@@ -71,7 +75,7 @@ Page({
     const self = this;
     if (this.data.loading) { if (done) done(); return; }
     const built = this.buildQuery(reset);
-    this.setData({ loading: true });
+    this.setData({ loading: true, loadState: 'loading' });
     call('getMerchants', built.q).then(function (res) {
       const incoming = (res && res.list) || [];
       const total = (res && res.total) != null ? res.total : incoming.length;
@@ -81,15 +85,18 @@ Page({
         total: total,
         page: built.page,
         hasMore: list.length < total && incoming.length > 0,
-        loading: false
+        loading: false,
+        loadState: list.length ? 'ready' : 'empty'
       });
       if (done) done();
     }).catch(function (err) {
-      self.setData({ loading: false });
+      self.setData({ loading: false, loadState: 'error' });
       toast((err && err.message) || '商家加载失败');
       if (done) done();
     });
   },
+
+  onRetry: function () { this.load(true); },
 
   onSceneTap: function (e) {
     this.setData({ scene: e.currentTarget.dataset.scene });
@@ -101,16 +108,14 @@ Page({
   },
 
   onTap: function (e) {
-    const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/merchant/detail/detail?id=' + encodeURIComponent(id) });
+    nav.toDetail(e.currentTarget.dataset.id);
   },
 
   onFilterTap: function () {
-    wx.navigateTo({ url: '/pages/filter/filter' });
+    nav.toFilter();
   },
 
   onCompareTap: function (e) {
-    const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/compare/compare?merchantId=' + encodeURIComponent(id) });
+    nav.toCompare(e.currentTarget.dataset.id);
   }
 });

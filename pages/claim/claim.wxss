@@ -28,11 +28,18 @@
 .result-line { font-size: 26rpx; color: #6B7280; line-height: 1.8; }
 .result-value { color: #FF6B35; font-weight: 600; }
 .url-line .result-value { word-break: break-all; }
+.hint-line { display: block; margin-top: 10rpx; font-size: 22rpx; line-height: 1.6; }
+.copy-btn {
+  display: inline-block; margin-top: 12rpx; padding: 6rpx 20rpx;
+  border: 1rpx solid #FF6B35; border-radius: 24rpx;
+  color: #FF6B35; font-size: 24rpx;
+}
 
 .link-entry {
   margin-top: 8rpx; background: #FFFFFF; color: #FF6B35;
   border: 1rpx solid #FF6B35; border-radius: 20rpx;
   font-size: 30rpx; font-weight: 600; padding: 20rpx;
 }
+.link-entry.secondary { color: #6B7280; border-color: #F0E6DC; }
 .link-entry::after { border: none; }
 .entry-arrow { margin-left: 8rpx; font-size: 34rpx; }

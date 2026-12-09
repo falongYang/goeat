@@ -12,17 +12,11 @@ function call(name, data) {
   return Promise.resolve(cloud.callFunction(name, data));
 }
 
-// 简化 openid：优先 services/auth.js，其次 app.globalData.openid，最后 mock 占位。
-function getOpenid() {
-  let auth = null;
-  try { auth = require('../../services/auth.js'); } catch (e) { /* 文件尚未交付时降级 */ }
-  if (auth && typeof auth.getOpenid === 'function') {
-    return Promise.resolve(auth.getOpenid()).catch(function () {
-      return 'mock-openid-' + Date.now();
-    });
-  }
-  return Promise.resolve((app && app.globalData && app.globalData.openid) || 'mock-openid-' + Date.now());
-}
+// v1.3 §6.1：身份统一走 services/auth.js（内含 globalData→云函数→稳定 mock 与 TTL/并发合并）。
+// 页面内不再重复实现任何 openid 降级逻辑。
+const auth = require('../../services/auth.js');
+// v1.3 §6.3：所有跳转走 services/nav.js（含 encodeURIComponent 与 tabBar switchTab）。
+const nav = require('../../services/nav.js');
 
 function toast(title) {
   wx.showToast({ title: String(title || '操作失败').slice(0, 20), icon: 'none' });
@@ -46,7 +40,9 @@ Page({
     spinning: false,
     weatherText: '🌳 正在获取天气推荐…',
     condText: '加载中…',
-    activeMerchant: null
+    activeMerchant: null,
+    // v1.3 §6.3 三态：loading / empty / error
+    loadState: 'loading' // 'loading' | 'empty' | 'error' | 'ready'
   },
 
   onLoad: function () {
@@ -91,14 +87,18 @@ Page({
 
   loadMerchants: function () {
     const self = this;
+    this.setData({ loadState: 'loading' });
     call('getMerchants', this.buildQuery()).then(function (res) {
       const list = (res && res.list) || [];
-      self.setData({ candidates: list }, function () {
+      self.setData({
+        candidates: list,
+        loadState: list.length ? 'ready' : 'empty'
+      }, function () {
         self.initCanvas();
         self.updateCondText();
       });
     }).catch(function (err) {
-      self.setData({ candidates: [], activeMerchant: null });
+      self.setData({ candidates: [], activeMerchant: null, loadState: 'error' });
       self.updateCondText();
       toast((err && err.message) || '商家加载失败');
     });
@@ -126,6 +126,11 @@ Page({
   },
 
   /* ---------- 交互 ---------- */
+  onRetry: function () {
+    this.loadMerchants();
+    this.loadWeather();
+  },
+
   onSceneTap: function (e) {
     const scene = e.currentTarget.dataset.scene;
     if (app && app.globalData) app.globalData.scene = scene;
@@ -140,11 +145,11 @@ Page({
   },
 
   onFilterTap: function () {
-    wx.navigateTo({ url: '/pages/filter/filter' });
+    nav.toFilter();
   },
 
   onListTap: function () {
-    wx.switchTab({ url: '/pages/merchant/list/list' });
+    nav.toMerchantList(); // tabBar 页由 nav 内部走 switchTab
   },
 
   /* ---------- Canvas 2D 转盘 ---------- */
@@ -264,7 +269,7 @@ Page({
     const self = this;
     if (!merchant) return;
     this.setData({ activeMerchant: merchant });
-    getOpenid().then(function (openid) {
+    auth.getOpenid().then(function (openid) {
       return call('recordHistory', {
         openid: openid,
         merchantId: merchant.id,
@@ -299,16 +304,16 @@ Page({
   },
 
   gotoDetail: function (m) {
-    wx.navigateTo({ url: '/pages/merchant/detail/detail?id=' + encodeURIComponent(m.id) });
+    nav.toDetail(m.id);
   },
 
   gotoCompare: function (m) {
-    wx.navigateTo({ url: '/pages/compare/compare?merchantId=' + encodeURIComponent(m.id) });
+    nav.toCompare(m.id);
   },
 
   onReasonTap: function () {
     const m = this.data.activeMerchant;
     if (!m) { toast('请先转一次转盘'); return; }
-    wx.navigateTo({ url: '/pages/reason/reason?merchantId=' + encodeURIComponent(m.id) });
+    nav.toReason(m.id);
   }
 });

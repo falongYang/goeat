@@ -1,29 +1,11 @@
 /* pages/mine/mine.js —— 我的：登录/openid、自动领券开关、收藏、卡包、认领 */
 const app = getApp();
 
-function getOpenid() {
-  let auth = null;
-  try { auth = require('../../services/auth.js'); } catch (e) { /* 文件尚未交付时降级 */ }
-  if (auth && typeof auth.getOpenid === 'function') {
-    return Promise.resolve(auth.getOpenid()).then(function (id) {
-      if (app && app.globalData) app.globalData.openid = id;
-      return id;
-    }).catch(function () {
-      return 'mock-openid-' + Date.now();
-    });
-  }
-  // 降级占位：本工程简化为 mock-openid；services/auth.js 交付后自动改走真实实现。
-  return new Promise(function (resolve) {
-    wx.login({
-      success: function (res) {
-        const id = 'mock-openid-' + (res && res.code ? res.code.slice(0, 8) : Date.now());
-        if (app && app.globalData) app.globalData.openid = id;
-        resolve(id);
-      },
-      fail: function () { resolve('mock-openid-' + Date.now()); }
-    });
-  });
-}
+// v1.3 §6.1：身份统一走 services/auth.js（内含 globalData→云函数→稳定 mock 与 TTL/并发合并）。
+const auth = require('../../services/auth.js');
+// v1.3 §6.3：跳转统一走 services/nav.js（tabBar 页自动 switchTab）。
+const nav = require('../../services/nav.js');
+
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
 Page({
@@ -32,7 +14,9 @@ Page({
     loggedIn: false,
     autoCoupon: false,
     favoriteCount: 0,
-    couponCount: 0
+    couponCount: 0,
+    // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'ready'
   },
 
   onLoad: function () {
@@ -62,10 +46,12 @@ Page({
 
   onLogin: function () {
     const self = this;
-    getOpenid().then(function (id) {
-      self.setData({ openid: id, loggedIn: true });
+    // auth.getOpenid() 内部已吞掉所有失败并降级为稳定 mock，永不 reject。
+    auth.getOpenid().then(function (id) {
+      if (app && app.globalData) app.globalData.openid = id;
+      self.setData({ openid: id, loggedIn: true, loadState: 'ready' });
       wx.showToast({ title: '登录成功', icon: 'success' });
-    }).catch(function (err) { toast((err && err.message) || '登录失败'); });
+    });
   },
 
   onAutoCoupon: function (e) {
@@ -74,14 +60,12 @@ Page({
     try { wx.setStorageSync('goeat_auto_coupon', val); } catch (err) { /* 忽略 */ }
   },
 
-  onWallet: function () { wx.navigateTo({ url: '/pages/wallet/wallet' }); },
+  onWallet: function () { nav.toWallet(); },
 
   onFavorites: function () {
-    // 收藏列表入口复用商家列表页（按收藏集合过滤由列表页 onShow 读取本地集合）。
-    wx.switchTab({ url: '/pages/merchant/list/list' });
+    // 收藏列表入口复用商家列表页（tabBar 页，nav 内部自动 switchTab）。
+    nav.toMerchantList();
   },
 
-  onClaim: function () {
-    wx.navigateTo({ url: '/pages/claim/claim' });
-  }
+  onClaim: function () { nav.toClaim(); }
 });

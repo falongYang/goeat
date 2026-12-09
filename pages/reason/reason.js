@@ -8,6 +8,8 @@ function call(name, data) {
   }
   return Promise.resolve(cloud.callFunction(name, data));
 }
+// v1.3 §6.3：跳转统一走 services/nav.js。
+const nav = require('../../services/nav.js');
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
 Page({
@@ -17,7 +19,9 @@ Page({
     summary: null,
     weather: null,
     boosts: [],
-    loading: true
+    loading: true,
+    // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'loading'
   },
 
   onLoad: function (options) {
@@ -30,7 +34,7 @@ Page({
 
   load: function () {
     const self = this;
-    this.setData({ loading: true });
+    this.setData({ loading: true, loadState: 'loading' });
 
     // 商家命中理由 + 天气加权并行拉取；比价结论取服务端重算 summary。
     const pMerchant = call('getMerchants', { limit: 100, offset: 0 }).catch(function () { return { list: [] }; });
@@ -53,15 +57,18 @@ Page({
         summary: s,
         weather: w,
         boosts: boosts,
-        loading: false
+        loading: false,
+        loadState: m ? 'ready' : 'empty'
       });
     }).catch(function (err) {
-      self.setData({ loading: false });
+      self.setData({ loading: false, loadState: 'error' });
       toast((err && err.message) || '理由加载失败');
     });
   },
 
+  onRetry: function () { this.load(); },
+
   onCompareTap: function () {
-    wx.navigateTo({ url: '/pages/compare/compare?merchantId=' + encodeURIComponent(this.merchantId) });
+    nav.toCompare(this.merchantId);
   }
 });

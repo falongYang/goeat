@@ -4,7 +4,8 @@ App({
     scene: '吃什么',
     chainId: 'cloud1-d3gzwwnnub56d09f9', // goeat 云环境 ID（2026-12-10 确认）
     // 筛选条件（pages/filter 写入，转盘/商家列表读取）
-    filter: { people: '不限', budget: '不限', radius: 5000, minRating: 3 },
+    // 单位口径：radius 用 km（与 pages/filter 滑块一致），调用云函数时页面换算为米。
+    filter: { people: '不限', budget: '不限', radius: 5, minRating: 3 },
     // 自动领券开关（用户授权，默认关）
     autoClaim: false,
     systemInfo: null
