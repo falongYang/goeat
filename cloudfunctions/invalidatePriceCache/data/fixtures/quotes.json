@@ -1,0 +1,54 @@
+{
+  "code": 0,
+  "data": {
+    "m001": {
+      "merchantId": "m001",
+      "quotes": [
+        { "id": "q-m001-dp", "merchantId": "m001", "channel": "dianping", "channelName": "大众点评", "productName": "双人碳火烧烤套餐", "price": 168, "originalPrice": 228, "perPerson": false, "couponFaceValue": 20, "couponId": "c-dp-20", "afterCouponPrice": 148, "url": "https://example.com/dianping/m001", "updatedAt": "2026-12-09T21:50:00+08:00", "source": "openapi", "needsCheck": false },
+        { "id": "q-m001-mt", "merchantId": "m001", "channel": "meituan", "channelName": "美团", "productName": "3-4 人欢聚套餐", "price": 158, "originalPrice": 198, "perPerson": false, "couponFaceValue": 25, "couponId": "c-mt-25", "afterCouponPrice": 133, "url": "https://example.com/meituan/m001", "updatedAt": "2026-12-09T21:55:00+08:00", "source": "openapi", "needsCheck": false },
+        { "id": "q-m001-tb", "merchantId": "m001", "channel": "taobao", "channelName": "淘宝", "productName": "100 元代金券", "price": 92, "originalPrice": 100, "perPerson": true, "couponFaceValue": 0, "couponId": null, "afterCouponPrice": 92, "url": "https://example.com/taobao/m001", "updatedAt": "2026-12-09T21:40:00+08:00", "source": "merchant_report", "needsCheck": false },
+        { "id": "q-m001-dy", "merchantId": "m001", "channel": "douyin", "channelName": "抖音", "productName": "双人套餐直播价", "price": 139, "originalPrice": 198, "perPerson": false, "couponFaceValue": 15, "couponId": "c-dy-15", "afterCouponPrice": 124, "url": "https://example.com/douyin/m001", "updatedAt": "2026-12-09T21:58:00+08:00", "source": "openapi", "needsCheck": false },
+        null
+      ],
+      "bestQuoteChannel": "douyin",
+      "bestPrice": 124,
+      "marketAvgPrice": 139.25,
+      "maxSaving": 44,
+      "savingRate": "26.2%",
+      "stale": false
+    },
+    "m003": {
+      "merchantId": "m003",
+      "quotes": [
+        { "id": "q-m003-dp", "merchantId": "m003", "channel": "dianping", "channelName": "大众点评", "productName": "4 人聚会套餐", "price": 388, "originalPrice": 488, "perPerson": false, "couponFaceValue": 40, "couponId": "c-dp-40", "afterCouponPrice": 348, "url": "https://example.com/dianping/m003", "updatedAt": "2026-12-09T22:00:00+08:00", "source": "openapi", "needsCheck": false },
+        { "id": "q-m003-mt", "merchantId": "m003", "channel": "meituan", "channelName": "美团", "productName": "4 人餐", "price": 368, "originalPrice": 428, "perPerson": false, "couponFaceValue": 30, "couponId": "c-mt-30", "afterCouponPrice": 338, "url": "https://example.com/meituan/m003", "updatedAt": "2026-12-09T21:52:00+08:00", "source": "openapi", "needsCheck": false },
+        null,
+        { "id": "q-m003-dy", "merchantId": "m003", "channel": "douyin", "channelName": "抖音", "productName": "聚会套餐秒杀", "price": 328, "originalPrice": 428, "perPerson": false, "couponFaceValue": 10, "couponId": "c-dy-10", "afterCouponPrice": 318, "url": "https://example.com/douyin/m003", "updatedAt": "2026-12-09T21:45:00+08:00", "source": "public_page", "needsCheck": false },
+        { "id": "q-m003-ks", "merchantId": "m003", "channel": "kuaishou", "channelName": "快手", "productName": "4 人餐团购", "price": 358, "originalPrice": 408, "perPerson": false, "couponFaceValue": 20, "couponId": "c-ks-20", "afterCouponPrice": 338, "url": "https://example.com/kuaishou/m003", "updatedAt": "2026-12-09T21:30:00+08:00", "source": "public_page", "needsCheck": false }
+      ],
+      "bestQuoteChannel": "douyin",
+      "bestPrice": 318,
+      "marketAvgPrice": 360.5,
+      "maxSaving": 70,
+      "savingRate": "18.0%",
+      "stale": false
+    },
+    "m006": {
+      "merchantId": "m006",
+      "quotes": [
+        { "id": "q-m006-dp", "merchantId": "m006", "channel": "dianping", "channelName": "大众点评", "productName": "单人刀削面套餐", "price": 25, "originalPrice": 30, "perPerson": true, "couponFaceValue": 5, "couponId": "c-dp-5", "afterCouponPrice": 20, "url": "https://example.com/dianping/m006", "updatedAt": "2026-12-09T21:20:00+08:00", "source": "openapi", "needsCheck": false },
+        null,
+        null,
+        null,
+        null
+      ],
+      "bestQuoteChannel": "dianping",
+      "bestPrice": 20,
+      "marketAvgPrice": 25,
+      "maxSaving": 5,
+      "savingRate": "20.0%",
+      "stale": true
+    }
+  },
+  "defaultMerchantId": "m001"
+}

@@ -40,7 +40,11 @@ try {
   cloud = null;
 }
 
-const FIXTURES_DIR = path.join(__dirname, '..', '..', 'data', 'fixtures');
+// 夹具目录解析优先级：云函数自身目录（单独打包上传时夹具随函数一起上传）
+// > 项目根目录（本地开发/直接 require 时）。保证 index.js 单独上传即可运行。
+const _localFixturesDir = path.join(__dirname, 'data', 'fixtures');
+const _rootFixturesDir = path.join(__dirname, '..', '..', 'data', 'fixtures');
+const FIXTURES_DIR = fs.existsSync(_localFixturesDir) ? _localFixturesDir : _rootFixturesDir;
 
 // ---------------------------------------------------------------------------
 // 常量

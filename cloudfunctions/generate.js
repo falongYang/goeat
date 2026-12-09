@@ -13,6 +13,7 @@ const path = require('node:path');
 
 const DIR = __dirname;
 const RUNTIME_PATH = path.join(DIR, '_shared', 'runtime.js');
+const FIXTURES_SRC = path.join(DIR, '..', 'data', 'fixtures');
 const runtime = fs.readFileSync(RUNTIME_PATH, 'utf8');
 
 // 去掉 module.exports = {...} 导出段（内部函数仍在同文件作用域内可调用）
@@ -66,6 +67,10 @@ exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
 `;
 }
 
+// 夹具随每个云函数一起打包：云端 __dirname 上两级没有 data/fixtures，
+// 必须把 data/fixtures/*.json 复制进各函数目录，配合 runtime 的本地优先解析。
+const FIXTURE_FILES = fs.readdirSync(FIXTURES_SRC).filter((f) => f.endsWith('.json'));
+
 let count = 0;
 for (const name of Object.keys(HANDLERS)) {
   const dir = path.join(DIR, name);
@@ -74,7 +79,13 @@ for (const name of Object.keys(HANDLERS)) {
   const pkgPath = path.join(dir, 'package.json');
   fs.writeFileSync(indexPath, buildIndex(name), 'utf8');
   fs.writeFileSync(pkgPath, PACKAGE_JSON, 'utf8');
+  // 复制夹具到 <fn>/data/fixtures/，使函数自包含
+  const fixtureDest = path.join(dir, 'data', 'fixtures');
+  fs.mkdirSync(fixtureDest, { recursive: true });
+  for (const f of FIXTURE_FILES) {
+    fs.copyFileSync(path.join(FIXTURES_SRC, f), path.join(fixtureDest, f));
+  }
   count += 1;
-  process.stdout.write(`generated ${name}/index.js + package.json\n`);
+  process.stdout.write(`generated ${name}/index.js + package.json + ${FIXTURE_FILES.length} fixtures\n`);
 }
 process.stdout.write(`done: ${count} cloud functions\n`);

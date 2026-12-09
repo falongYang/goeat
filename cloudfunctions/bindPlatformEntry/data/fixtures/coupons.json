@@ -1,0 +1,15 @@
+{
+  "code": 0,
+  "data": {
+    "available": [
+      { "id": "c-dp-20", "merchantId": "m001", "channel": "dianping", "channelName": "大众点评", "title": "满 100 减 20", "faceValue": 20, "threshold": 100, "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "code": "DP20261220XXXX", "status": "unclaimed", "claimTime": null, "source": "auto" },
+      { "id": "c-mt-25", "merchantId": "m001", "channel": "meituan", "channelName": "美团", "title": "满 120 减 25", "faceValue": 25, "threshold": 120, "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "code": "MT20261225XXXX", "status": "unclaimed", "claimTime": null, "source": "auto" },
+      { "id": "c-dy-15", "merchantId": "m001", "channel": "douyin", "channelName": "抖音", "title": "无门槛 15 元券", "faceValue": 15, "threshold": 0, "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "code": "DY20261215XXXX", "status": "unclaimed", "claimTime": null, "source": "auto" },
+      { "id": "c-dp-40", "merchantId": "m003", "channel": "dianping", "channelName": "大众点评", "title": "满 300 减 40", "faceValue": 40, "threshold": 300, "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "code": "DP20261240XXXX", "status": "unclaimed", "claimTime": null, "source": "auto" },
+      { "id": "c-ks-20", "merchantId": "m003", "channel": "kuaishou", "channelName": "快手", "title": "满 200 减 20", "faceValue": 20, "threshold": 200, "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "code": "KS20261220XXXX", "status": "unclaimed", "claimTime": null, "source": "auto" },
+      { "id": "c-platform-10", "merchantId": null, "channel": "platform", "channelName": "平台券", "title": "平台通用 10 元券", "faceValue": 10, "threshold": 0, "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "code": "PT20261010XXXX", "status": "unclaimed", "claimTime": null, "source": "auto" }
+    ],
+    "authorizedChannels": ["dianping", "meituan", "douyin"],
+    "unauthorizedChannels": ["taobao", "kuaishou"]
+  }
+}

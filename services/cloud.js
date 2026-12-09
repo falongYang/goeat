@@ -11,8 +11,8 @@
 
 var fixtures = require('./fixtures');
 
-/** 云环境 ID（占位，交付前由 lead 替换，CONTRACT.md §0）。 */
-var ENV = 'goeat-env';
+/** 云环境 ID（goeat 真实云开发环境，2026-12-10 确认）。 */
+var ENV = 'cloud1-d3gzwwnnub56d09f9';
 
 var CHANNEL_ORDER = ['dianping', 'meituan', 'taobao', 'douyin', 'kuaishou'];
 var CHANNEL_NAME = {
