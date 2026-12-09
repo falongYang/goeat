@@ -1,0 +1,73 @@
+<!--pages/index/index.wxml-->
+<view class="page index-page">
+  <!-- 模拟状态栏（视觉还原原型；真机小程序状态栏由系统绘制） -->
+  <view class="statusbar">
+    <text class="sb-time">{{statusTime}}</text>
+    <view class="sb-icons"><text>▮▮▮</text><text>5G</text><text>📶</text><text>🔋</text></view>
+  </view>
+
+  <!-- 导航 -->
+  <view class="nav">
+    <text class="nav-title">美食转盘</text>
+    <view class="capsule"><text>•••</text><text class="sep"></text><text>◎</text></view>
+  </view>
+
+  <!-- 定位条 -->
+  <view class="locbar">
+    <text class="loc">📍 {{location}} <text class="arrow">▾</text></text>
+    <view class="loc-tools">
+      <text class="toolbox">🎉 聚会工具箱</text>
+      <text class="search">🔍</text>
+    </view>
+  </view>
+
+  <!-- 标题 -->
+  <view class="hero">
+    <view class="h1">今天吃什么</view>
+    <view class="muted">转一转，美食由命运决定 🎯</view>
+  </view>
+
+  <!-- 场景 tabs -->
+  <scroll-view class="scenes" scroll-x>
+    <view wx:for="{{scenes}}" wx:key="*this"
+          class="scene {{item === scene ? 'active' : ''}}"
+          data-scene="{{item}}" bindtap="onSceneTap">{{item}}</view>
+  </scroll-view>
+
+  <!-- 分类 chips -->
+  <scroll-view class="chips" scroll-x>
+    <view wx:for="{{categories}}" wx:key="*this"
+          class="chip {{item === category ? 'active' : ''}}"
+          data-category="{{item}}" bindtap="onCategoryTap">{{item}}</view>
+  </scroll-view>
+
+  <!-- Canvas 转盘 -->
+  <view class="wheel-area">
+    <view class="pointer"></view>
+    <canvas type="2d" id="wheelCanvas" class="wheel-canvas" bindtap="onWheelTap"></canvas>
+    <view class="go" bindtap="onGoTap">GO</view>
+  </view>
+
+  <button class="btn-primary spin-btn" bindtap="onSpinTap" disabled="{{spinning}}">
+    {{spinning ? '转盘旋转中…' : '🎯 开始转盘'}}
+  </button>
+
+  <!-- 条件卡 -->
+  <view class="card cond-card" bindtap="onFilterTap">
+    <text class="icn">🎛️</text>
+    <view class="cond-txt">
+      <view class="h2">转盘条件</view>
+      <view class="muted">{{condText}}</view>
+    </view>
+    <text class="chev">▾</text>
+  </view>
+
+  <!-- 天气文案 -->
+  <view class="weather">{{weatherText}}</view>
+
+  <!-- 结果/列表快捷入口 -->
+  <view class="quick-links">
+    <text class="quick" bindtap="onReasonTap">📋 决策理由</text>
+    <text class="quick" bindtap="onListTap">🏬 附近商家</text>
+  </view>
+</view>

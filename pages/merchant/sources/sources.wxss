@@ -1,0 +1,29 @@
+/* pages/merchant/sources/sources.wxss 商家来源聚合与去重展示 */
+.intro-card { border-left: 8rpx solid #FF6B35; }
+.intro-desc { display: block; margin-top: 12rpx; line-height: 1.6; }
+.candidate-hint { display: block; margin-top: 12rpx; }
+.candidate-num { color: #FF6B35; font-weight: 700; }
+
+.merchant-card { padding: 24rpx; }
+.claim-tag { font-size: 22rpx; border-radius: 8rpx; padding: 4rpx 12rpx; }
+.claim-yes { color: #FF6B35; background: rgba(255,107,53,.1); }
+.claim-no { color: #9BA3AF; background: #F6F7F9; }
+.meta-line { display: block; margin-top: 8rpx; }
+.conf-num { color: #FF6B35; font-weight: 600; }
+
+.sec-head {
+  font-size: 26rpx; font-weight: 700; color: #FF6B35;
+  margin: 20rpx 0 8rpx; padding-bottom: 8rpx; border-bottom: 1rpx solid #F0E6DC;
+}
+.list-row { padding: 12rpx 0; border-bottom: 1rpx solid #F0E6DC; }
+.list-row:last-child { border-bottom: none; }
+.row-primary { font-size: 28rpx; color: #1F2430; font-weight: 600; }
+.row-sub { display: block; font-size: 22rpx; margin-top: 6rpx; }
+.bind-tag { color: #FF6B35; }
+.url-line { word-break: break-all; }
+
+.merge-block { margin-top: 16rpx; padding: 12rpx 16rpx; background: #FFF7F0; border-radius: 12rpx; }
+.merge-toggle { font-size: 24rpx; color: #1F2430; }
+.merge-arrow { color: #FF6B35; margin-left: 12rpx; }
+.merge-detail { margin-top: 8rpx; padding-top: 8rpx; border-top: 1rpx dashed #F0E6DC; }
+.merge-id { font-size: 22rpx; color: #6B7280; line-height: 1.8; }

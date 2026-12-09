@@ -1,0 +1,29 @@
+/* goeat · 全局样式（橙意决策 Orange Decision） */
+page {
+  --primary: #FF6B35;
+  --primary-2: #FF8A4C;
+  --bg: #FFF7F0;
+  --ink: #1F2430;
+  --ink-2: #6B7280;
+  --card: #FFFFFF;
+  --line: #F0E6DC;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+}
+view, text, button, input { box-sizing: border-box; }
+.page { padding: 24rpx; min-height: 100vh; }
+.card { background: var(--card); border-radius: 20rpx; padding: 24rpx; margin-bottom: 20rpx; box-shadow: 0 4rpx 20rpx rgba(255,107,53,.06); }
+.h1 { font-size: 40rpx; font-weight: 700; }
+.h2 { font-size: 32rpx; font-weight: 700; }
+.muted { color: var(--ink-2); font-size: 24rpx; }
+.btn-primary {
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  color: #fff; border: none; border-radius: 44rpx; font-size: 30rpx; font-weight: 600;
+  padding: 20rpx 0; width: 100%;
+}
+.btn-primary::after { border: none; }
+.row { display: flex; align-items: center; }
+.between { justify-content: space-between; }
+.tag { display: inline-block; font-size: 22rpx; color: var(--primary); background: rgba(255,107,53,.1); border-radius: 8rpx; padding: 4rpx 12rpx; margin-right: 10rpx; }
+.empty { text-align: center; color: var(--ink-2); padding: 60rpx 0; font-size: 26rpx; }

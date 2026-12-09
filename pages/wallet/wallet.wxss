@@ -1,0 +1,14 @@
+/* pages/wallet/wallet.wxss */
+.wallet-page { padding-top: 20rpx; }
+.summary .num { font-size: 56rpx; font-weight: 800; color: var(--primary); }
+.total { margin-top: 16rpx; }
+.auto-tag { font-size: 22rpx; color: #10B981; background: rgba(16,185,129,.1); border-radius: 20rpx; padding: 6rpx 16rpx; }
+.claim-btn { margin-bottom: 20rpx; }
+.result-tip { font-size: 24rpx; color: var(--ink-2); }
+.coupon { display: flex; align-items: center; gap: 20rpx; padding: 18rpx 0; border-bottom: 1rpx solid var(--line); }
+.coupon:last-child { border-bottom: none; }
+.left { width: 130rpx; text-align: center; border-right: 2rpx dashed var(--line); }
+.face { font-size: 40rpx; font-weight: 800; color: var(--primary); }
+.mid { flex: 1; }
+.title { font-size: 28rpx; font-weight: 600; }
+.warn-tag { display: inline-block; font-size: 22rpx; color: #C2410C; background: #FFF4ED; border-radius: 8rpx; padding: 6rpx 14rpx; margin: 12rpx 10rpx 0 0; }

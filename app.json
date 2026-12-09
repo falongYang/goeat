@@ -1,0 +1,36 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/merchant/list/list",
+    "pages/merchant/detail/detail",
+    "pages/merchant/sources/sources",
+    "pages/filter/filter",
+    "pages/mine/mine",
+    "pages/compare/compare",
+    "pages/wallet/wallet",
+    "pages/reason/reason",
+    "pages/claim/claim"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#FF6B35",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "goeat · 美食转盘",
+    "backgroundColor": "#FFF7F0",
+    "backgroundTextStyle": "light",
+    "enablePullDownRefresh": false
+  },
+  "tabBar": {
+    "color": "#9BA3AF",
+    "selectedColor": "#FF6B35",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "转盘" },
+      { "pagePath": "pages/merchant/list/list", "text": "商家" },
+      { "pagePath": "pages/mine/mine", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

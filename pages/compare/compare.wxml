@@ -1,0 +1,47 @@
+<!--pages/compare/compare.wxml-->
+<view class="page compare-page">
+  <view class="head">
+    <view class="h1">💰 五渠道比价</view>
+    <view class="muted">{{merchantName || ('商家 ' + merchantId)}} · 价格以服务端重算为准</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">比价中…</view>
+
+  <block wx:if="{{!loading}}">
+    <view wx:if="{{stale}}" class="alert stale">⏰ 报价可能已变化（超过 30 分钟），请以下单页为准</view>
+
+    <view wx:if="{{hasQuotes}}" class="card best-card">
+      <view class="badge">★ 最优 · 券后 ¥{{bestPrice}}</view>
+      <view class="muted">来自 {{bestChannelName}}</view>
+      <view class="ledger">
+        <view class="ledger-item"><view class="num">¥{{marketAvgPrice}}</view><view class="muted">市场均价</view></view>
+        <view class="ledger-item"><view class="num">¥{{maxSaving}}</view><view class="muted">最多可省</view></view>
+        <view class="ledger-item"><view class="num">{{savingRate}}</view><view class="muted">节省比例</view></view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="h2">渠道券后价</view>
+      <view wx:for="{{slots}}" wx:key="channel" class="quote-row" data-index="{{index}}" bindtap="onQuoteTap">
+        <view class="ch {{item.cls}}">{{item.channelName}}</view>
+        <block wx:if="{{!item.missing}}">
+          <view class="qinfo">
+            <view class="pname">{{item.quote.productName || '套餐'}}</view>
+            <view class="muted">现价 ¥{{item.quote.price}}<text wx:if="{{item.quote.couponFaceValue > 0}}"> · 券减 ¥{{item.quote.couponFaceValue}}</text></view>
+          </view>
+          <view class="qprice">
+            <view class="after">¥{{item.quote.afterCouponPrice}}</view>
+            <view wx:if="{{item.isBest}}" class="star">★ 最优</view>
+            <view wx:if="{{item.needsCheck}}" class="check">口径待核实</view>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="qinfo muted">渠道缺失</view>
+          <view class="qprice muted">—</view>
+        </block>
+      </view>
+    </view>
+
+    <view wx:if="{{!hasQuotes}}" class="empty">五个渠道暂无可用报价</view>
+  </block>
+</view>

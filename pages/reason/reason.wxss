@@ -1,0 +1,8 @@
+/* pages/reason/reason.wxss */
+.reason-page { padding-top: 20rpx; }
+.head .muted { margin-top: 8rpx; }
+.reason-row { display: flex; align-items: center; gap: 14rpx; padding: 12rpx 0; font-size: 28rpx; }
+.dot { color: #fff; background: var(--primary); width: 36rpx; height: 36rpx; line-height: 36rpx; text-align: center; border-radius: 50%; font-size: 22rpx; flex-shrink: 0; }
+.conclusion { font-size: 30rpx; font-weight: 600; color: #C2410C; margin-bottom: 8rpx; }
+.warn { font-size: 24rpx; color: #C2410C; margin-top: 10rpx; }
+.link { font-size: 24rpx; color: var(--primary); margin-top: 14rpx; }

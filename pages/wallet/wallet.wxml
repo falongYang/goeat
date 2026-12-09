@@ -1,0 +1,44 @@
+<!--pages/wallet/wallet.wxml-->
+<view class="page wallet-page">
+  <view class="card summary">
+    <view class="h1">🎟️ 我的卡包</view>
+    <view class="row between total">
+      <view><view class="num">¥{{totalFaceValue}}</view><view class="muted">券面额合计 · {{available.length}} 张可用</view></view>
+      <view wx:if="{{autoCoupon}}" class="auto-tag">自动领券已开</view>
+    </view>
+  </view>
+
+  <button class="btn-primary claim-btn" bindtap="onClaim" disabled="{{claiming}}">
+    {{claiming ? '领券中…' : (autoCoupon ? '一键领券' : '领取可用券（开启自动领券可自动入包）')}}
+  </button>
+
+  <view wx:if="{{lastResult}}" class="card result-tip">
+    本次新增 {{lastResult.newCount}} 张 · 已有 {{lastResult.alreadyCount}} 张（幂等，不重复领取）
+  </view>
+
+  <view class="card">
+    <view class="h2">可用券</view>
+    <view wx:for="{{available}}" wx:key="id" class="coupon">
+      <view class="left">
+        <view class="face">¥{{item.faceValue}}</view>
+        <view class="muted">{{item.threshold > 0 ? '满' + item.threshold + '可用' : '无门槛'}}</view>
+      </view>
+      <view class="mid">
+        <view class="title">{{item.title}}</view>
+        <view class="muted">{{item.channelName}} · 至 {{item.validTo}}</view>
+      </view>
+    </view>
+    <view wx:if="{{!available.length}}" class="empty">暂无可用券，点上方按钮领取</view>
+  </view>
+
+  <view class="card" bindtap="onChannelTip">
+    <view class="row between">
+      <view class="h2">未授权渠道</view>
+      <view class="muted">{{unauthorized.length ? '查看提示 ›' : '全部已授权'}}</view>
+    </view>
+    <view wx:if="{{unauthorized.length}}" class="tags">
+      <text wx:for="{{unauthorized}}" wx:key="*this" class="warn-tag">{{item}}</text>
+    </view>
+    <view wx:else class="muted">暂无未授权渠道</view>
+  </view>
+</view>

@@ -1,0 +1,12 @@
+/* pages/filter/filter.wxss */
+.filter-page { padding-top: 20rpx; }
+.head { margin-bottom: 20rpx; }
+.group { margin-bottom: 20rpx; }
+.opts { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 16rpx; }
+.opt { padding: 12rpx 26rpx; border-radius: 32rpx; background: #F5F7FB; color: var(--ink-2); font-size: 26rpx; }
+.opt.active { background: var(--primary); color: #fff; font-weight: 600; }
+.val { color: var(--primary); font-weight: 600; }
+.footer { display: flex; gap: 20rpx; margin-top: 32rpx; }
+.btn-reset { width: 30%; background: #F5F7FB; color: var(--ink-2); border-radius: 44rpx; font-size: 30rpx; margin: 0; }
+.btn-reset::after { border: none; }
+.footer .btn-primary { flex: 1; }

@@ -1,0 +1,32 @@
+<!--pages/mine/mine.wxml-->
+<view class="page mine-page">
+  <view class="card profile">
+    <view class="avatar">🍳</view>
+    <view class="whois">
+      <view class="h2">{{loggedIn ? '美食探索者' : '未登录'}}</view>
+      <view class="muted">{{loggedIn ? openid : '登录后解锁收藏与卡包'}}</view>
+    </view>
+    <button wx:if="{{!loggedIn}}" class="login-btn" bindtap="onLogin">登录</button>
+  </view>
+
+  <view class="card stats">
+    <view class="stat" bindtap="onFavorites"><view class="num">{{favoriteCount}}</view><view class="muted">收藏商家</view></view>
+    <view class="stat" bindtap="onWallet"><view class="num">{{couponCount}}</view><view class="muted">卡包券数</view></view>
+  </view>
+
+  <view class="card setting">
+    <view class="row between">
+      <view>
+        <view class="h2">自动领券</view>
+        <view class="muted">开启后可用券自动入卡包</view>
+      </view>
+      <switch checked="{{autoCoupon}}" bindchange="onAutoCoupon" color="#FF6B35" />
+    </view>
+  </view>
+
+  <view class="card entries">
+    <view class="entry" bindtap="onWallet">🎟️ 我的卡包 <text class="chev">›</text></view>
+    <view class="entry" bindtap="onFavorites">⭐ 我的收藏 <text class="chev">›</text></view>
+    <view class="entry" bindtap="onClaim">🏪 商家认领 <text class="chev">›</text></view>
+  </view>
+</view>

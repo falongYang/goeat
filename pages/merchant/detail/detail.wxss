@@ -1,0 +1,20 @@
+/* pages/merchant/detail/detail.wxss */
+.detail-page { padding-top: 20rpx; }
+.hero-card .meta { display: flex; gap: 20rpx; margin: 14rpx 0; font-size: 24rpx; color: var(--ink-2); }
+.rating { color: #F59E0B; font-weight: 700; }
+.status { color: #9BA3AF; }
+.status.open { color: #10B981; }
+.verified { font-size: 22rpx; color: #10B981; background: rgba(16,185,129,.1); border-radius: 20rpx; padding: 4rpx 14rpx; }
+.tags { margin-bottom: 12rpx; }
+.action-card { display: flex; justify-content: space-between; gap: 12rpx; }
+.act { flex: 1; font-size: 24rpx; background: #FFF4ED; color: var(--primary); border-radius: 32rpx; padding: 14rpx 0; margin: 0; }
+.act::after { border: none; }
+.act.on { background: var(--primary); color: #fff; }
+.reason-item { font-size: 26rpx; padding: 10rpx 0; color: var(--ink); }
+.link { font-size: 24rpx; color: var(--primary); }
+.source-item, .binding-item { padding: 14rpx 0; border-bottom: 1rpx solid var(--line); }
+.source-item:last-child, .binding-item:last-child { border-bottom: none; }
+.platform { font-size: 26rpx; font-weight: 600; }
+.src { font-size: 22rpx; color: var(--primary); }
+.bind-state { font-size: 22rpx; color: var(--ink-2); }
+.binding-item .muted { font-size: 20rpx; word-break: break-all; }

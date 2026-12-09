@@ -1,0 +1,38 @@
+/* pages/claim/claim.wxss 商家认领与平台入口绑定 */
+/* 色值以 app.wxss 的 --primary / --bg 为准，橙意决策 */
+.intro-card { border-left: 8rpx solid #FF6B35; }
+.intro-desc { display: block; margin-top: 12rpx; line-height: 1.6; }
+
+.sec-title { color: #FF6B35; margin-bottom: 8rpx; }
+.sec-desc { display: block; margin-bottom: 16rpx; line-height: 1.6; }
+
+.form-item { margin-bottom: 20rpx; }
+.label { display: block; font-size: 26rpx; color: #1F2430; font-weight: 600; margin-bottom: 10rpx; }
+.label-opt { color: #9BA3AF; font-weight: 400; font-size: 24rpx; }
+.input {
+  width: 100%; height: 80rpx; line-height: 80rpx;
+  background: #FFF7F0; border: 1rpx solid #F0E6DC; border-radius: 12rpx;
+  padding: 0 20rpx; font-size: 28rpx; color: #1F2430;
+}
+.picker {
+  height: 80rpx; line-height: 80rpx; padding: 0 20rpx;
+  background: #FFF7F0; border: 1rpx solid #F0E6DC; border-radius: 12rpx;
+  font-size: 28rpx; color: #1F2430;
+}
+.picker-arrow { float: right; color: #9BA3AF; }
+
+.result-box {
+  margin-top: 20rpx; padding: 16rpx 20rpx;
+  background: rgba(255,107,53,.08); border-radius: 12rpx;
+}
+.result-line { font-size: 26rpx; color: #6B7280; line-height: 1.8; }
+.result-value { color: #FF6B35; font-weight: 600; }
+.url-line .result-value { word-break: break-all; }
+
+.link-entry {
+  margin-top: 8rpx; background: #FFFFFF; color: #FF6B35;
+  border: 1rpx solid #FF6B35; border-radius: 20rpx;
+  font-size: 30rpx; font-weight: 600; padding: 20rpx;
+}
+.link-entry::after { border: none; }
+.entry-arrow { margin-left: 8rpx; font-size: 34rpx; }

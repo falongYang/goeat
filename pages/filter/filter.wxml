@@ -1,0 +1,41 @@
+<!--pages/filter/filter.wxml-->
+<view class="page filter-page">
+  <view class="head">
+    <view class="h1">🎛️ 转盘条件</view>
+    <view class="muted">筛选参与转盘的商家</view>
+  </view>
+
+  <view class="card group">
+    <view class="h2">用餐人数</view>
+    <view class="opts">
+      <view wx:for="{{people}}" wx:key="*this" data-index="{{index}}" bindtap="onPeople"
+            class="opt {{peopleIndex === index ? 'active' : ''}}">{{item}}</view>
+    </view>
+  </view>
+
+  <view class="card group">
+    <view class="h2">人均预算</view>
+    <view class="opts">
+      <view wx:for="{{budgets}}" wx:key="*this" data-index="{{index}}" bindtap="onBudget"
+            class="opt {{budgetIndex === index ? 'active' : ''}}">{{item}}</view>
+    </view>
+  </view>
+
+  <view class="card group">
+    <view class="row between"><view class="h2">搜索半径</view><view class="val">{{radius}} km</view></view>
+    <slider min="1" max="10" step="1" value="{{radius}}" bindchange="onRadius" activeColor="#FF6B35" />
+  </view>
+
+  <view class="card group">
+    <view class="h2">最低评分</view>
+    <view class="opts">
+      <view wx:for="{{[0,3,4,4.5]}}" wx:key="*this" data-value="{{item}}" bindtap="onRating"
+            class="opt {{minRating === item ? 'active' : ''}}">{{item === 0 ? '不限' : item + '+'}}</view>
+    </view>
+  </view>
+
+  <view class="footer">
+    <button class="btn-reset" bindtap="onReset">重置</button>
+    <button class="btn-primary" bindtap="onConfirm">确定</button>
+  </view>
+</view>

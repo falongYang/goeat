@@ -1,0 +1,40 @@
+<!--pages/reason/reason.wxml-->
+<view class="page reason-page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <block wx:if="{{!loading}}">
+    <view class="card head">
+      <view class="h1">📋 为什么是它</view>
+      <view wx:if="{{merchant}}" class="muted">{{merchant.name}} · ⭐ {{merchant.rating}} · 人均 ¥{{merchant.avgPrice}}</view>
+      <view wx:else class="muted">商家信息暂不可用</view>
+    </view>
+
+    <view class="card">
+      <view class="h2">命中理由</view>
+      <view wx:for="{{reasons}}" wx:key="*this" class="reason-row">
+        <view class="dot">✓</view><view>{{item}}</view>
+      </view>
+      <view wx:if="{{!reasons.length}}" class="muted">暂无命中理由</view>
+    </view>
+
+    <view class="card">
+      <view class="h2">比价结论</view>
+      <block wx:if="{{summary}}">
+        <view class="conclusion">★ 最优渠道：{{summary.bestQuote.channelName || summary.bestQuote.channel}} · 券后 ¥{{summary.bestPrice}}</view>
+        <view class="muted">最多省 ¥{{summary.maxSaving}}（{{summary.savingRate}}）· 市场均价 ¥{{summary.marketAvgPrice}}</view>
+        <view wx:if="{{summary.stale}}" class="warn">⏰ 报价可能已变化，请以下单页为准</view>
+        <view class="link" bindtap="onCompareTap">查看五渠道比价 ›</view>
+      </block>
+      <view wx:else class="muted">暂无比价数据</view>
+    </view>
+
+    <view class="card">
+      <view class="h2">天气加权</view>
+      <view wx:if="{{weather}}">
+        <view>🌤️ {{weather.advice.text}}</view>
+        <view wx:if="{{boosts.length}}" class="muted">加权品类：<text wx:for="{{boosts}}" wx:key="*this" class="tag">{{item}}</text></view>
+        <view wx:else class="muted">当前商家品类未在天气加权列表中</view>
+      </view>
+      <view wx:else class="muted">天气信息暂不可用</view>
+    </view>
+  </block>
+</view>

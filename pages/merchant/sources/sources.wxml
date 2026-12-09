@@ -1,0 +1,53 @@
+<!--pages/merchant/sources/sources.wxml 商家来源聚合与去重展示-->
+<view class="page sources-page">
+  <!-- 顶部说明 -->
+  <view class="card intro-card">
+    <view class="h1">商家来源聚合</view>
+    <view class="muted intro-desc">多平台来源经实体解析去重后展示；同名不同址不会自动合并。</view>
+    <view wx:if="{{showCandidateCount}}" class="muted candidate-hint">待裁决候选数：<text class="candidate-num">{{pendingCandidateCount}}</text>（运营端处理）</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:elif="{{merchants.length === 0}}" class="empty">暂无商家来源数据</view>
+
+  <view wx:for="{{merchants}}" wx:key="id" class="card merchant-card">
+    <!-- 商家抬头 -->
+    <view class="row between">
+      <view class="h2">{{item.name}}</view>
+      <text class="claim-tag {{item.verified ? 'claim-yes' : 'claim-no'}}">{{item.verifiedText}}</text>
+    </view>
+    <view class="muted meta-line">{{item.category}} · 认领状态：{{item.claimStateText}} · 置信度：<text class="conf-num">{{item.confidenceText}}</text></view>
+
+    <!-- 来源列表 -->
+    <view class="sec-head">来源（{{item.sourceCount}}）</view>
+    <view wx:if="{{item.sources.length === 0}}" class="muted">暂无来源</view>
+    <view wx:for="{{item.sources}}" wx:for-item="src" wx:key="platformMerchantId" class="list-row">
+      <view class="row between">
+        <text class="row-primary">{{src.platformLabel}}</text>
+        <text class="tag">{{src.sourceText}}</text>
+      </view>
+      <view class="muted row-sub">置信等级 T{{src.trustLevel}}<text wx:if="{{src.platformMerchantId}}"> · 来源 ID {{src.platformMerchantId}}</text></view>
+    </view>
+
+    <!-- 平台入口绑定列表 -->
+    <view class="sec-head">平台入口绑定（{{item.bindingCount}}）</view>
+    <view wx:if="{{item.bindings.length === 0}}" class="muted">暂无绑定</view>
+    <view wx:for="{{item.bindings}}" wx:for-item="bind" wx:key="url" class="list-row">
+      <view class="row between">
+        <text class="row-primary">{{bind.platformLabel}}</text>
+        <text class="tag bind-tag">{{bind.bindStateText}}</text>
+      </view>
+      <view class="muted row-sub url-line">{{bind.url}}</view>
+    </view>
+
+    <!-- 合并审计 -->
+    <view wx:if="{{item.mergedCount > 0}}" class="merge-block">
+      <view class="merge-toggle" data-index="{{index}}" bindtap="toggleMerge">
+        由 {{item.mergedCount}} 个平台来源合并 <text class="merge-arrow">{{item.expanded ? '收起' : '展开原始 ID'}}</text>
+      </view>
+      <view wx:if="{{item.expanded}}" class="merge-detail">
+        <view wx:for="{{item.mergedFrom}}" wx:for-item="mid" wx:key="*this" class="merge-id">{{mid}}</view>
+      </view>
+    </view>
+  </view>
+</view>

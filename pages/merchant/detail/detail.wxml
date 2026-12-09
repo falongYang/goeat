@@ -1,0 +1,62 @@
+<!--pages/merchant/detail/detail.wxml-->
+<view class="page detail-page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <block wx:if="{{merchant}}">
+    <view class="card hero-card">
+      <view class="row between">
+        <view class="h1">{{merchant.name}}</view>
+        <view wx:if="{{merchant.verified}}" class="verified">✓ 已认领</view>
+      </view>
+      <view class="meta">
+        <text class="rating">⭐ {{merchant.rating}}</text>
+        <text>人均 ¥{{merchant.avgPrice}}</text>
+        <text>{{merchant.distance >= 1000 ? merchant.distance/1000 + 'km' : merchant.distance + 'm'}}</text>
+        <text class="status {{merchant.status === '营业中' ? 'open' : ''}}">{{merchant.status}}</text>
+      </view>
+      <view class="tags">
+        <text wx:for="{{merchant.tags}}" wx:key="*this" class="tag">{{item}}</text>
+      </view>
+      <view class="muted">{{merchant.openHours}} · {{merchant.address}}</view>
+    </view>
+
+    <view class="card action-card">
+      <button class="act fav {{favorited ? 'on' : ''}}" bindtap="onToggleFavorite">{{favorited ? '★ 已收藏' : '☆ 收藏'}}</button>
+      <button class="act" bindtap="onCompare">💰 比价</button>
+      <button class="act" bindtap="onNavigate">🧭 导航</button>
+      <button class="act" bindtap="onReason">📋 理由</button>
+    </view>
+
+    <view class="card">
+      <view class="h2">决策理由</view>
+      <view wx:for="{{merchant.reason}}" wx:key="*this" class="reason-item">• {{item}}</view>
+      <view wx:if="{{!merchant.reason || !merchant.reason.length}}" class="muted">暂无理由</view>
+    </view>
+
+    <view class="card">
+      <view class="row between">
+        <view class="h2">聚合来源（{{sources.length}}）</view>
+        <text class="link" bindtap="onSourcesTap">明细 ›</text>
+      </view>
+      <view wx:for="{{sources}}" wx:key="platform" class="source-item">
+        <view class="row between">
+          <text class="platform">{{item.platformName}}</text>
+          <text class="src">{{item.sourceName}}</text>
+        </view>
+        <view class="muted">{{item.name}} · {{item.address}} · 可信度 L{{item.trustLevel}}</view>
+      </view>
+      <view wx:if="{{!sources.length}}" class="muted">暂无来源记录</view>
+    </view>
+
+    <view class="card">
+      <view class="h2">平台入口</view>
+      <view wx:for="{{bindings}}" wx:key="platform" class="binding-item" data-url="{{item.url}}" bindtap="onBindingTap">
+        <view class="row between">
+          <text class="platform">{{item.platformName}}</text>
+          <text class="bind-state">{{item.bindState}}</text>
+        </view>
+        <view class="muted">{{item.url}}</view>
+      </view>
+      <view wx:if="{{!bindings.length}}" class="muted">暂无已绑定的平台入口</view>
+    </view>
+  </block>
+</view>

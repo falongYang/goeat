@@ -1,0 +1,43 @@
+<!--pages/merchant/list/list.wxml-->
+<view class="page list-page">
+  <view class="head">
+    <view class="h1">🏬 附近商家</view>
+    <view class="muted">按当前场景与筛选条件呈现 · 共 {{total}} 家</view>
+  </view>
+
+  <scroll-view class="scene-bar" scroll-x>
+    <view wx:for="{{scenes}}" wx:key="*this"
+          class="scene {{item === scene ? 'active' : ''}}"
+          data-scene="{{item}}" bindtap="onSceneTap">{{item}}</view>
+  </scroll-view>
+
+  <view class="toolbar">
+    <input class="search-input" placeholder="搜索商家名称" bindinput="onSearch" value="{{query}}" />
+    <view class="filter-btn" bindtap="onFilterTap">🎛️ 筛选</view>
+  </view>
+
+  <view wx:if="{{list.length === 0 && !loading}}" class="empty">暂无符合条件的商家</view>
+
+  <view wx:for="{{list}}" wx:key="id" class="card merchant" data-id="{{item.id}}" bindtap="onTap">
+    <view class="row between">
+      <view class="name">{{item.name}}</view>
+      <view wx:if="{{item.sources && item.sources.length}}" class="source-badge">{{item.sources.length}} 来源</view>
+    </view>
+    <view class="meta">
+      <text class="rating">⭐ {{item.rating}}</text>
+      <text>人均 ¥{{item.avgPrice}}</text>
+      <text>{{item.distance >= 1000 ? item.distance/1000 + 'km' : item.distance + 'm'}}</text>
+      <text class="status {{item.status === '营业中' ? 'open' : ''}}">{{item.status}}</text>
+    </view>
+    <view class="tags">
+      <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="tag">{{tag}}</text>
+    </view>
+    <view class="row between foot">
+      <text class="category">{{item.category}}</text>
+      <text class="compare" data-id="{{item.id}}" catchtap="onCompareTap">去比价 ›</text>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:elif="{{!hasMore && list.length}}" class="empty">已加载全部 {{total}} 家</view>
+</view>

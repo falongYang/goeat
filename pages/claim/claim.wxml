@@ -1,0 +1,72 @@
+<!--pages/claim/claim.wxml 商家认领与平台入口绑定-->
+<view class="page claim-page">
+  <!-- 顶部说明 -->
+  <view class="card intro-card">
+    <view class="h1">商家入驻 / 认领您的门店</view>
+    <view class="muted intro-desc">认领后由平台审核，审核通过即可维护门店资料并绑定第三方平台入口；凭证仅用于核验，脱敏保存。</view>
+  </view>
+
+  <!-- 认领表单 -->
+  <view class="card">
+    <view class="h2 sec-title">① 认领商家</view>
+    <view class="form-item">
+      <text class="label">商家名称</text>
+      <input class="input" data-key="name" value="{{name}}" bindinput="onInput" placeholder="请输入商家名称" />
+    </view>
+    <view class="form-item">
+      <text class="label">分类</text>
+      <picker mode="selector" range="{{categories}}" value="{{categoryIndex}}" bindchange="onCategoryChange">
+        <view class="picker">{{categoryText}} <text class="picker-arrow">▾</text></view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="label">地址</text>
+      <input class="input" data-key="address" value="{{address}}" bindinput="onInput" placeholder="请输入门店地址" />
+    </view>
+    <view class="form-item">
+      <text class="label">所属主体 ID <text class="label-opt">（可选，已有主体则填）</text></text>
+      <input class="input" data-key="entityId" value="{{entityId}}" bindinput="onInput" placeholder="无则留空，由平台分配" />
+    </view>
+    <view class="form-item">
+      <text class="label">认领凭证摘要</text>
+      <input class="input" data-key="evidence" value="{{evidence}}" bindinput="onInput" placeholder="如：营业执照编号后四位 / 授权书摘要" />
+    </view>
+    <button class="btn-primary" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onClaim">认领商家</button>
+    <view wx:if="{{claimState}}" class="result-box">
+      <view class="result-line">认领状态：<text class="result-value">{{claimStateText}}</text></view>
+      <view wx:if="{{claimEntityId}}" class="result-line">主体 ID：<text class="result-value">{{claimEntityId}}</text></view>
+    </view>
+  </view>
+
+  <!-- 平台入口绑定 -->
+  <view class="card">
+    <view class="h2 sec-title">② 平台入口绑定</view>
+    <view class="muted sec-desc">绑定大众点评 / 美团 / 淘宝 / 抖音 / 快手店铺或团购链接，提交后进入待核验。</view>
+    <view class="form-item">
+      <text class="label">选择平台</text>
+      <picker mode="selector" range="{{platformNames}}" value="{{platformIndex}}" bindchange="onPlatformChange">
+        <view class="picker">{{platformText}} <text class="picker-arrow">▾</text></view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="label">主体 ID</text>
+      <input class="input" data-key="bindEntityId" value="{{bindEntityId}}" bindinput="onInput" placeholder="认领成功后自动回填，也可手动填写" />
+    </view>
+    <view class="form-item">
+      <text class="label">店铺 / 团购 URL</text>
+      <input class="input" data-key="bindUrl" value="{{bindUrl}}" bindinput="onInput" placeholder="https://…（限白名单域名）" />
+    </view>
+    <view class="form-item">
+      <text class="label">凭证摘要</text>
+      <input class="input" data-key="bindEvidence" value="{{bindEvidence}}" bindinput="onInput" placeholder="如：店铺后台截图摘要" />
+    </view>
+    <button class="btn-primary" loading="{{binding}}" disabled="{{binding}}" bindtap="onBind">绑定</button>
+    <view wx:if="{{bindState}}" class="result-box">
+      <view class="result-line">绑定状态：<text class="result-value">{{bindStateText}}</text></view>
+      <view wx:if="{{bindUrlDisplay}}" class="result-line url-line">入口：<text class="result-value">{{bindUrlDisplay}}</text></view>
+    </view>
+  </view>
+
+  <!-- 查看我绑定的来源 -->
+  <button class="link-entry" bindtap="goSources">查看我绑定的来源 <text class="entry-arrow">›</text></button>
+</view>
