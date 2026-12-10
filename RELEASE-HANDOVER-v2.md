@@ -81,24 +81,31 @@
 
 ---
 
-## 9. 三条链路「真机可上线」状态（2026-12-10 23:49 实测）
+## 9. 三条链路「真机可上线」状态（2026-12-10 23:59 最终核验）
 
-| 链路 | 服务端/代码状态 | 真机就绪剩余动作 | 归属 |
+| 链路 | 服务端 / 代码 / 部署状态 | 真机就绪剩余动作 | 归属 |
 |---|---|---|---|
-| **手机号登录** | ✅ 凭据有效：官方 access_token 实测可达；auth-service `WECHAT_DIRECT_READY=true`；runtime A/B 双通道 + 脱敏号正则校验齐备 | ① 重新部署云函数使 openapi 生效；② 真机点「手机号授权」确认回显 `138****8888` | ①需 CLI token/IDE 部署 ②必须用户真机 |
-| **渠道授权** | ✅ 已接线 consent-service 权威真值（3205，SQLite 持久化），实测 `source:'real'`；三级回退 + degraded 透传 | ① 重新部署云函数；② 真机点渠道授权（grant/deny）验证回显与重启后持久化 | ①需 CLI token/IDE 部署 ②必须用户真机 |
-| **定位** | ✅ `wx.getLocation(gcj02)` 取经纬度 + geo-service keyless 逆地理，实测北京 `source:'real',degraded:false`；app.json 已配 `scope.userLocation` + `requiredPrivateInfos`；mine 页有重试+防重入 | ① 真机允许定位授权，确认地址回显；②量大时评估 BigDataCloud usage policy 或换 keyed 上游 | ①必须用户真机 ②可选优化 |
+| **手机号登录** | ✅ 凭据有效（官方 access_token 实测 len=137）；auth-service `WECHAT_DIRECT_READY=true`；runtime A/B 双通道 + 脱敏号正则校验；`getPhoneNumber`/`bindPhone` 云函数**已部署且 Active** | 真机点「手机号授权」确认回显 `138****8888`（非体验模式） | 必须用户真机 |
+| **渠道授权** | ✅ `channelAuthState` 已切 consent-service(3205) SQLite 权威真值，实测 `source:'real',degraded:false`；三级回退 + degraded 透传；`channelAuthState`/`startChannelAuth` 云函数**已部署且 Active** | 真机点渠道授权 grant/deny → 退出重进确认持久化 | 必须用户真机 |
+| **定位** | ✅ `wx.getLocation(gcj02)` + geo-service keyless 逆地理，实测北京 `source:'real',degraded:false`；app.json 已配 `scope.userLocation`+`requiredPrivateInfos`；mine 页重试+防重入；`reverseGeocode` 云函数**已部署且 Active** | 真机允许定位授权，确认中文地址回显；量大时评估 BigDataCloud usage policy | 必须用户真机 ②可选 |
 
-**结论**：三条链路的代码与服务后端已全部就绪且在服务器上实测为真源；**唯一硬阻塞是云函数部署**——本机 WeChat DevTools CLI 已装（`/Applications/wechatwebdevtools.app/Contents/MacOS/cli`）且 IDE HTTP 端口 9420 在跑，但 `cli cloud functions list` 初始化超时，因未配置 CLI 访问 token（`WECHAT_DEVTOOLS_CLI_TOKEN` 未设）。
+### 9.1 云函数部署（已完成，2026-12-10 23:50）
+- 之前判断「需 CLI token」**已被证伪**：`--debug` 显示 CLI 走 `ws connect ... without token` → `long connection established`，无需 token。此前 initialize timeout 只是 IDE 首次起 HTTP 服务器的等待。
+- 通过 `cli cloud functions deploy --env cloud1-d3gzwwnnub56d09f9 --names <29函数> --project <root> --port 9420` 全量部署，**29 个函数全部 success:true**。
+- `cli cloud functions list --env ...` 实测云端存在全部 29 个（含此前云端缺失的 7 个新函数：getPhoneNumber/bindPhone/getProfile/channelAuthState/startChannelAuth/reverseGeocode/merchantProxy）。
+- `cli cloud functions info --names channelAuthState getPhoneNumber reverseGeocode` 三者均 `status:Active`，runtime Nodejs16.13、timeout 3。
+- 部署产物核验：`channelAuthState/index.js` 内 `CLOUD_BACKEND_HOST='http://39.96.117.42'` 且 consent 端口 3205 正确，线上代码非旧版。
+- **持久化边界**：云函数运行时 `createStore()` 默认内存 Map（每云函数独立进程，冷启动丢失）；真值由后端 SQLite 服务承担——consent-service(3205) 授权、data-service(3204) 绑定/埋点，均已 node:sqlite 持久化实测。云函数内存态只作降级缓存，不作为真值源。
 
-**解除阻塞（二选一）**：
-- 方案 A（lead 可继续自动化）：在微信开发者工具 → 设置 → 安全设置 → 开启「CLI/HTTP 调用」并复制 token，用 `export WECHAT_DEVTOOLS_CLI_TOKEN=<token>` 后 lead 可执行 `cli cloud functions inc-deploy` 增量部署 29 个函数并生成预览二维码。
-- 方案 B（用户手动）：在 IDE 里右键云函数目录逐个上传部署（29 个），或点「上传并部署」。
+### 9.2 真机预览二维码（已生成）
+- 文件：`preview-qr.jpg`（项目根，470×470 JPEG，微信开发者工具 `cli preview` 生成，包体 156KB）。
+- `preview-info.json` 记录包体大小（TOTAL 159784 字节）。
+- 用手机微信扫码即打开本工程的**体验版**（AppID wxdeababf4e98c7ed8）。
 
-**真机走查清单（部署后，用户执行，lead 无法代点）**：
-1. 手机号：我的页点「登录」→ 微信授权手机号 → 应显示脱敏号（非「体验模式/未绑定」）。
-2. 渠道授权：渠道授权项点授权 → grant → 退出重进 App → 授权态应保持（验证 SQLite 持久化）。
-3. 定位：当前位置点「重新定位」→ 允许位置授权 → 应显示中文地址（非「定位暂不可用」）。
-4. 回归：比价/搜索/收藏/分享/降价提醒各点一遍，确认无死控件。
+### 9.3 真机走查清单（用户执行，lead 无法代点）
+1. **手机号**：我的页点「登录」→ 微信授权手机号 → 应显示脱敏号 `138****8888`（非「体验模式/未绑定」）。若仍报 `no permission`，按第 6.1 节排查隐私协议/主体资质。
+2. **渠道授权**：点渠道授权项 → grant → 退出重进小程序 → 授权态应保持（验证 SQLite 持久化）；deny/撤销同理。
+3. **定位**：当前位置点「重新定位」→ 允许位置授权 → 应显示中文地址（非「定位暂不可用」）。
+4. **回归**：比价/搜索/收藏/分享/降价提醒各点一遍，确认无死控件、无伪造态。
 
-> 未解除部署阻塞前，**不得**把上述三条链路称为「线上正式版已可用」——本地测试与服务端实测均为交付边界，不等同于小程序正式发布。
+> **状态界定**：代码、服务端、云函数部署、体验版二维码均已就绪且逐项实测；但**小程序正式版发布**与**真机交互验证**属于本地/部署边界之外的动作，必须由用户在真机与 mp 后台完成。不得把「体验版可扫码」表述为「线上正式版已上线」。
