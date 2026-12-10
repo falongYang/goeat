@@ -40,6 +40,8 @@ docs/v1.2提案-商家体系与多平台聚合去重.md  # 设计提案（sufood
 详见 `CONTRACT.md`。核心：服务端重算真值；响应包络 `{code:0,data}`；深链仅白名单 5 域名；敏感字段脱敏；误合并 > 漏合并；合并可审计回滚。
 
 ## 发布状态
-- [x] 云环境已确认：`cloud1-d3gzwwnnub56d09f9`；15 个云函数已部署（2026-12-10）。
-- [x] 代码包 v1.2.1 已通过 CLI upload 上传（体验版/开发版；正式上线需在公众平台提交审核）。
-- [ ] v1.3 完成后：部署 getOpenid 云函数 + 重新 upload + 提交 GitHub。
+- [x] 云环境已确认：`cloud1-d3gzwwnnub56d09f9`；**22 个云函数已全量部署**（2026-12-10，v1.4 含 6 个新建：searchMerchants/getFavorites/trackEvent/checkContent/getPriceWatchList/getAnalytics，状态均 Active）。
+- [x] 代码包 **v1.4.0 已通过 CLI upload 上传**（体验版/开发版，131.7 KB；正式上线需在公众平台提交审核）。
+- [x] v1.4 R1–R4 全阶段开发完成并已提交 GitHub（`fe62234`，7 套测试全绿、shim/cloud 9 组对拍 PASS、全局 WXML 0 缺失 handler）。
+- [ ] 正式版发布：需在微信公众平台提交审核（CLI 无法代劳，需 lead/用户在 MP 后台操作）。
+- [ ] 生产持久化 `CLOUD_DB_ENABLED=true` 与内容安全 `msgSecCheck` 凭据：需 lead/用户决策并配置（当前默认内存 store + 内容审查降级 pass）。
