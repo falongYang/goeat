@@ -1,5 +1,10 @@
 /* pages/claim/claim.wxss 商家认领与平台入口绑定 */
 /* 色值以 app.wxss 的 --primary / --bg 为准，橙意决策 */
+/* 本页主按钮与 .input 高度/圆角对齐，避免胖瘦不一（局部覆盖 app.wxss .btn-primary） */
+.btn-primary {
+  height: 80rpx; line-height: 80rpx; padding: 0 20rpx;
+  border-radius: 12rpx; font-size: 28rpx; box-sizing: border-box;
+}
 .intro-card { border-left: 8rpx solid #FF6B35; }
 .intro-desc { display: block; margin-top: 12rpx; line-height: 1.6; }
 

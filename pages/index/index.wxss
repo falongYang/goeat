@@ -1,12 +1,6 @@
 /* pages/index/index.wxss */
-.index-page { padding: 0 24rpx 40rpx; }
-
-.statusbar { display: flex; justify-content: space-between; align-items: center; height: 44rpx; padding: 0 8rpx; font-size: 22rpx; color: var(--ink); }
-.sb-icons text { margin-left: 10rpx; }
-.nav { position: relative; display: flex; align-items: center; justify-content: center; height: 88rpx; }
-.nav-title { font-size: 34rpx; font-weight: 700; }
-.capsule { position: absolute; right: 0; display: flex; align-items: center; border: 1rpx solid #E5E7EB; border-radius: 32rpx; padding: 6rpx 18rpx; font-size: 26rpx; color: #6B7280; background: #fff; }
-.capsule .sep { width: 1rpx; height: 24rpx; background: #E5E7EB; margin: 0 12rpx; }
+/* 去掉模拟状态栏/导航后，locbar 作为顶部首块；顶部留白叠加安全区，避免贴边 */
+.index-page { padding: 0 24rpx 40rpx; padding-top: calc(24rpx + env(safe-area-inset-top)); }
 
 .locbar { display: flex; align-items: center; justify-content: space-between; padding: 12rpx 0 16rpx; }
 .loc { font-size: 28rpx; font-weight: 600; }

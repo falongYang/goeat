@@ -5,6 +5,28 @@
 // v1.3 统一跳转服务（CONTRACT §6.3）
 var nav = require('../../../services/nav.js');
 
+// 全局口径：场景与筛选来自 app.globalData（与转盘首页同源），无则回退默认值。
+var app = getApp();
+var DEFAULT_QUERY = { lat: 39.9, lng: 116.4, scene: '吃什么' };
+function buildQuery() {
+  var g = (app && app.globalData) || {};
+  var q = {
+    lat: DEFAULT_QUERY.lat,
+    lng: DEFAULT_QUERY.lng,
+    scene: g.scene || DEFAULT_QUERY.scene,
+    includeSources: true,
+    includeBindings: true,
+    limit: 20
+  };
+  var f = g.filter || {};
+  // 与转盘首页 buildQuery 同口径：半径 km → 米，评分/预算直接下发。
+  if (f.radius) q.radius = f.radius * 1000;
+  if (f.minRating) q.minRating = f.minRating;
+  var budget = f.budgetToken || f.budget;
+  if (budget && budget !== '不限') q.budget = budget;
+  return q;
+}
+
 // 平台中文名映射（页面内常量）
 const PLATFORM_LABELS = {
   dianping: '大众点评',
@@ -92,9 +114,8 @@ Page({
   data: {
     merchants: [],
     total: 0,
-    // 三态（CONTRACT §6.3）：loading / empty（merchants 为空且 !loading && !error）/ error
-    loading: true,
-    error: false,
+    // 三态（CONTRACT §6.3）：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'loading',
     errorMsg: '',
     // 待裁决候选数占位：调用成功才显示，失败隐藏
     showCandidateCount: false,
@@ -123,20 +144,13 @@ Page({
   // 进入时拉取商家（含来源与绑定），展示由服务端返回的聚合结果，前端不自行合并（CONTRACT §1.2）
   loadMerchants: function (done) {
     var self = this;
-    this.setData({ loading: true, error: false, errorMsg: '' });
+    this.setData({ loadState: 'loading', errorMsg: '' });
     var p;
     try {
-      p = callFunction('getMerchants', {
-        lat: 39.9,
-        lng: 116.4,
-        scene: '吃什么',
-        includeSources: true,
-        includeBindings: true,
-        limit: 20
-      });
+      p = callFunction('getMerchants', buildQuery());
     } catch (err) {
       wx.showToast({ title: (err && err.message) || '加载失败', icon: 'none' });
-      this.setData({ loading: false, error: true, errorMsg: (err && err.message) || '加载失败，请重试' });
+      this.setData({ loadState: 'error', errorMsg: (err && err.message) || '加载失败，请重试' });
       if (done) done();
       return;
     }
@@ -145,13 +159,12 @@ Page({
       self.setData({
         merchants: list.map(mapMerchant),
         total: (res && res.total) || list.length,
-        loading: false,
-        error: false,
+        loadState: list.length ? 'ready' : 'empty',
         errorMsg: ''
       });
     }).catch(function (err) {
       wx.showToast({ title: (err && err.message) || '加载来源失败', icon: 'none' });
-      self.setData({ loading: false, error: true, errorMsg: (err && err.message) || '加载来源失败，请重试' });
+      self.setData({ loadState: 'error', errorMsg: (err && err.message) || '加载来源失败，请重试' });
     }).then(function () {
       if (done) done();
     });

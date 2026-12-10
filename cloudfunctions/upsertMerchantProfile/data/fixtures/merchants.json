@@ -1,7 +1,7 @@
 {
   "code": 0,
   "data": {
-    "total": 48,
+    "total": 20,
     "list": [
       { "id": "m001", "name": "天印秘烤", "category": "烧烤", "scene": "吃什么", "distance": 820, "avgPrice": 88, "rating": 4.7, "status": "营业中", "image": "", "tags": ["夜宵", "碳火"], "openHours": "17:00-02:00", "address": "石景山区八角路 12 号", "lat": 39.9042, "lng": 116.2270, "reason": ["评分 4.7 高于商圈均值", "步行 10 分钟可达"] },
       { "id": "m002", "name": "天泰快餐", "category": "快餐", "scene": "吃什么", "distance": 450, "avgPrice": 28, "rating": 4.3, "status": "营业中", "image": "", "tags": ["出餐快", "性价比"], "openHours": "10:00-21:00", "address": "石景山区古城南路 5 号", "lat": 39.9060, "lng": 116.2220, "reason": ["人均 ¥28 低于预算", "步行 6 分钟可达"] },

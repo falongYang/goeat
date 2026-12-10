@@ -3,26 +3,11 @@
  * 运行：node tests/test_entity.js
  */
 const assert = require('assert');
+const path = require('path');
 
-// 被测口径：与云函数/实体模块独立实现，锁死契约
-function normalizeName(s) {
-  return String(s || '').replace(/[（）()\[\]\s]/g, '').replace(/(分店|店)$/, '').toLowerCase();
-}
-function levenshtein(a, b) {
-  const m = a.length, n = b.length;
-  const dp = Array.from({length: m + 1}, (_, i) => [i].concat(new Array(n).fill(0)));
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
-    dp[i][j] = Math.min(dp[i-1][j]+1, dp[i][j-1]+1, dp[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
-  return dp[m][n];
-}
-function nameSim(a, b) { a = normalizeName(a); b = normalizeName(b); const mx = Math.max(a.length, b.length); return mx ? +((mx - levenshtein(a, b)) / mx).toFixed(4) : 0; }
-function weighted({ nameSim: ns, addressSim: as, distanceM, categoryMatch, strongIdMatch }) {
-  if (strongIdMatch) return 1.0;
-  const d = distanceM <= 100 ? 1 : distanceM >= 1000 ? 0 : +(1 - (distanceM - 100) / 900).toFixed(4);
-  return +(0.35*(ns||0) + 0.25*(as||0) + 0.2*d + 0.1*(categoryMatch?1:0)).toFixed(4);
-}
-function band(confidence) { return confidence >= 0.92 ? 'auto-merge' : confidence >= 0.70 ? 'pending' : 'no-merge'; }
+// 直接 require 被测实现（utils/entity.js），不再维护内联副本，防止实现漂移而测试全绿。
+const entity = require(path.join(__dirname, '..', 'utils', 'entity.js'));
+const { nameSim, weightedConfidence: weighted, decision: band } = entity;
 
 function run() {
   const sameId = weighted({ nameSim: .5, addressSim: .5, distanceM: 5000, categoryMatch: false, strongIdMatch: true });

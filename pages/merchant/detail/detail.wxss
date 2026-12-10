@@ -18,3 +18,4 @@
 .src { font-size: 22rpx; color: var(--primary); }
 .bind-state { font-size: 22rpx; color: var(--ink-2); }
 .binding-item .muted { font-size: 20rpx; word-break: break-all; }
+.state-retry.secondary { background: #FFF4ED; color: var(--primary); margin-left: 16rpx; }

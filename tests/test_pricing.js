@@ -4,7 +4,8 @@
  */
 const assert = require('assert');
 
-// 被测公式：与 CONTRACT.md 一致（此处独立于实现，用于回归契约口径）
+// 契约口径副本：savingRate = maxSaving / maxPrice（CONTRACT.md §2.4 / api.contract.json）。
+// 下方 run() 末尾另用 services/cloud.js 真实实现交叉验证，防止实现漂移而测试全绿。
 function computeSummary(quotes) {
   const order = ['dianping', 'meituan', 'taobao', 'douyin', 'kuaishou'];
   const list = order.map(p => {
@@ -27,9 +28,10 @@ function computeSummary(quotes) {
   const marketAvgPrice = priced.length ? priced.reduce((s, x) => s + x.price, 0) / priced.length : null;
   const maxPrice = priced.length ? Math.max(...priced.map(x => x.price)) : null;
   const maxSaving = bestQuote && maxPrice != null ? +(maxPrice - bestQuote.afterCouponPrice).toFixed(2) : null;
-  const savingRate = bestQuote && marketAvgPrice ? ((1 - bestQuote.afterCouponPrice / marketAvgPrice) * 100).toFixed(1) + '%' : null;
+  // 契约口径：分母为 maxPrice（市场最高价），不是 marketAvgPrice
+  const savingRate = bestQuote && maxPrice ? (maxSaving / maxPrice * 100).toFixed(1) + '%' : null;
   const stale = list.some(x => x.updatedAt && Date.now() - new Date(x.updatedAt).getTime() > 30 * 60 * 1000);
-  return { list, bestQuote, marketAvgPrice, maxSaving, savingRate, stale };
+  return { list, bestQuote, marketAvgPrice, maxPrice, maxSaving, savingRate, stale };
 }
 
 function run() {
@@ -50,8 +52,18 @@ function run() {
   assert.strictEqual(s.stale, false);
   assert.ok(s.maxSaving > 0);
   assert.ok(/^\d+\.\d%$/.test(s.savingRate), 'savingRate 一位小数百分比');
-  console.log('pricing summary', JSON.stringify({best: s.bestQuote.platform, after: s.bestQuote.afterCouponPrice, avg: s.marketAvgPrice, saving: s.maxSaving, rate: s.savingRate}));
-  console.log('test_pricing.js: PASS');
+  assert.strictEqual(s.savingRate, (s.maxSaving / s.maxPrice * 100).toFixed(1) + '%', '副本 savingRate 分母=maxPrice');
+
+  // 交叉验证真实实现（services/cloud.js shim）：杜绝"只测副本、实现漂移仍全绿"
+  const path = require('path');
+  const cloud = require(path.join(__dirname, '..', 'services', 'cloud.js'));
+  const real = cloud.callFunction('comparePrices', {});
+  return Promise.resolve(real).then((d) => {
+    assert.strictEqual(d.maxSaving, 76, '实现 maxSaving=76 (万元/最大值-券后最低价)');
+    assert.strictEqual(d.savingRate, '45.2%', '实现 savingRate=45.2% (76/168 契约口径)');
+    console.log('pricing summary', JSON.stringify({best: s.bestQuote.platform, after: s.bestQuote.afterCouponPrice, avg: s.marketAvgPrice, saving: s.maxSaving, rate: s.savingRate, implRate: d.savingRate}));
+    console.log('test_pricing.js: PASS');
+  });
 }
 
-try { run(); } catch (e) { console.error('test_pricing.js: FAIL', e.message); process.exit(1); }
+Promise.resolve(run()).catch((e) => { console.error('test_pricing.js: FAIL', e.message); process.exit(1); });

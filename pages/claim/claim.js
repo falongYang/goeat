@@ -231,8 +231,9 @@ Page({
   },
 
   // 跳转统一走 services/nav.js（CONTRACT §6.3）
+  // 来源页按 scene 展示全量聚合结果，不带 id 参数（避免 toSources() 生成空 id 查询串）。
   goSources: function () {
-    nav.toSources();
+    nav.navigate(nav.PAGES.sources);
   },
 
   goList: function () {

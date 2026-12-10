@@ -7,19 +7,19 @@
     <view wx:if="{{showCandidateCount}}" class="muted candidate-hint">待裁决候选数：<text class="candidate-num">{{pendingCandidateCount}}</text>（运营端处理）</view>
   </view>
 
-  <!-- 三态：loading / error（含重试）/ empty（含引导） -->
-  <view wx:if="{{loading}}" class="state-box">
+  <!-- 三态：loading / error（含重试）/ empty（含引导），与 CONTRACT §6.3 口径一致 -->
+  <view wx:if="{{loadState === 'loading'}}" class="state-box">
     <view class="state-spinner"></view>
     <view class="state-text">加载中…</view>
   </view>
 
-  <view wx:elif="{{error}}" class="state-box">
+  <view wx:elif="{{loadState === 'error'}}" class="state-box">
     <view class="state-icon">!</view>
     <view class="state-text">{{errorMsg || '加载失败，请重试'}}</view>
     <button class="state-btn" bindtap="onRetry">重新加载</button>
   </view>
 
-  <view wx:elif="{{merchants.length === 0}}" class="state-box">
+  <view wx:elif="{{loadState === 'empty'}}" class="state-box">
     <view class="state-icon">◇</view>
     <view class="state-text">暂无商家来源数据</view>
     <view class="state-sub">认领门店后即可绑定第三方平台入口，让来源在此聚合展示。</view>

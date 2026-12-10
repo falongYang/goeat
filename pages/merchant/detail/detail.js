@@ -47,8 +47,13 @@ Page({
   },
 
   onLoad: function (options) {
-    this.merchantId = options.id;
-    if (!this.merchantId) { toast('缺少商家参数'); return; }
+    this.merchantId = options && options.id;
+    if (!this.merchantId) {
+      // 缺 id 时不能停在 loading 骨架（compare.js:70-74 同口径），显式转为 error 并提供重试/返回入口。
+      this.setData({ loading: false, loadState: 'error' });
+      toast('缺少商家参数');
+      return;
+    }
     try {
       const set = wx.getStorageSync('goeat_favorites') || {};
       this.setData({ favorited: !!set[this.merchantId] });
@@ -163,5 +168,11 @@ Page({
     nav.toSources(this.merchantId);
   },
 
-  onRetry: function () { this.load(); }
+  onBack: function () { nav.toMerchantList(); },
+
+  onRetry: function () {
+    // 缺 id 的错误态无法通过重试恢复，提供返回入口；有 id 时正常重试加载。
+    if (!this.merchantId) { nav.back(1); return; }
+    this.load();
+  }
 });

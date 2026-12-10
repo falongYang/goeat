@@ -105,7 +105,21 @@ class BizError extends Error {
 /** 统一包络：成功 {code:0,data}；失败 {code:非零int,message}。 */
 async function wrap(handler, event) {
   try {
-    const input = event && typeof event === 'object' ? event : {};
+    const input = event && typeof event === 'object' ? { ...event } : {};
+    // 身份闭环：云上下文可用时，以 getWXContext().OPENID 为准覆盖客户端自报的 event.openid，
+    // 防止冒用他人身份（claimCoupons/claimMerchant/bindPlatformEntry 等均为有状态操作）。
+    // 仅当无云上下文（本地/CI 降级）时才使用 event.openid，保持离线冒烟可跑。
+    if (cloud && typeof cloud.getWXContext === 'function') {
+      try {
+        const ctx = cloud.getWXContext();
+        const real = ctx && typeof ctx.OPENID === 'string' && ctx.OPENID.length > 0 ? ctx.OPENID : null;
+        if (real) {
+          input.openid = real;
+        }
+      } catch (_e) {
+        // 取不到云上下文：降级到 mock 路径（event.openid），不抛异常、不打印敏感字段
+      }
+    }
     const data = await handler(input);
     return { code: 0, data };
   } catch (err) {
@@ -142,7 +156,12 @@ function parseBudget(budget) {
   let m = /^[<＜](\d+)$/.exec(s);
   if (m) return { low: -Infinity, high: Number(m[1]), lt: true };
   m = /^(\d+)-(\d+)$/.exec(s);
-  if (m) return { low: Number(m[1]), high: Number(m[2]), lt: false };
+  if (m) {
+    // 端点有序化：'100-50' 这类录入倒挂按 [50,100] 处理，避免匹配结果静默为空
+    const lo = Number(m[1]);
+    const hi = Number(m[2]);
+    return { low: Math.min(lo, hi), high: Math.max(lo, hi), lt: false };
+  }
   m = /^(\d+)\+?$/.exec(s);
   if (m) return { low: Number(m[1]), high: Infinity, lt: false };
   return null;
@@ -231,8 +250,15 @@ function computeConfidence(a, b) {
   const distanceM = coordsOk ? haversineMeters(coords[0], coords[1], coords[2], coords[3]) : Infinity;
 
   const norm = (v) => (typeof v === 'string' ? v.replace(/\s/g, '') : '');
-  const licenseMatch = !!(norm(sa.licenseNo) && norm(sa.licenseNo) === norm(sb.licenseNo));
-  const phoneMatch = !!(norm(sa.phone) && norm(sa.phone) === norm(sb.phone));
+  // 脱敏值（含 *，如 9111**********001 / 138****8801）可能在不同商家间碰撞成同一占位串，
+  // 不能作为强标识参与精确匹配；只有完整未脱敏值一致才算强标识。
+  const usable = (v) => !!v && !v.includes('*');
+  const licenseA = norm(sa.licenseNo);
+  const licenseB = norm(sb.licenseNo);
+  const phoneA = norm(sa.phone);
+  const phoneB = norm(sb.phone);
+  const licenseMatch = !!(usable(licenseA) && usable(licenseB) && licenseA === licenseB);
+  const phoneMatch = !!(usable(phoneA) && usable(phoneB) && phoneA === phoneB);
   const platformIdMatch = !!(sa.platformMerchantId && sa.platformMerchantId === sb.platformMerchantId);
   const strongIdMatch = licenseMatch || (phoneMatch && nameSim >= 0.9) || platformIdMatch;
 
@@ -240,7 +266,9 @@ function computeConfidence(a, b) {
 
   let confidence;
   if (strongIdMatch) {
-    confidence = 1.0;
+    // 强标识一致但坐标齐全且相距 >1km 时，大概率是同牌照的不同门店/录入错误，
+    // 不能无视距离防线直接自动合并：封顶 0.919 进人工裁决（与 §4「名称同且距离>1km 一律不自动合并」同口径）。
+    confidence = (coordsOk && distanceM > 1000) ? 0.919 : 1.0;
   } else {
     const distanceScore = distanceM <= 100 ? 1 : (distanceM <= 1000 ? 0.5 : 0);
     confidence = nameSim * 0.45 + addressSim * 0.25 + distanceScore * 0.2 + (categoryMatch ? 0.1 : 0);
@@ -659,9 +687,11 @@ async function claimCoupons(params = {}) {
   if (params.autoClaimEnabled !== true) return result;
 
   const fixture = loadFixture('coupons.json');
-  const authorized = Array.isArray(params.authorizedChannels)
-    ? params.authorizedChannels
-    : (fixture.data.authorizedChannels || []);
+  // 授权渠道以服务端夹具为准（生产接 DB），忽略客户端自报的 authorizedChannels，
+  // 防止调用方自报授权绕过逐渠道校验。客户端 channels 仅表示「想领哪些渠道」的候选。
+  const authorized = Array.isArray(fixture.data.authorizedChannels)
+    ? fixture.data.authorizedChannels
+    : [];
 
   const requested = Array.isArray(channels) && channels.length > 0 ? channels : ALL_CHANNELS.slice();
   const okChannels = [];
@@ -767,7 +797,7 @@ function getOrBuildEntity(entityId) {
   return entity;
 }
 
-/** upsertMerchantProfile：新建主体 or 更新已认领主体；未认领主体不可改。 */
+/** upsertMerchantProfile：新建主体 or 更新已认领主体；未认领主体不可改，且只有归属人可改。 */
 function upsertMerchantProfile(params = {}) {
   const { openid, entityId } = params;
   if (!openid) throw new BizError(401, 'openid required');
@@ -778,6 +808,10 @@ function upsertMerchantProfile(params = {}) {
     if (entity.claimState !== 'claimed') {
       throw new BizError(403, 'only claimed entity can be updated');
     }
+    // 归属校验：认领/审核后绑定的 ownerOpenid 必须与调用方一致，禁止他人改资料。
+    const claimReq = claimRequestStore.get(entityId);
+    const owner = entity.ownerOpenid || (claimReq && claimReq.openid);
+    if (owner && owner !== openid) throw new BizError(403, 'not entity owner');
     const updated = {
       ...entity,
       ...pickProfile(params),
@@ -829,13 +863,29 @@ function claimMerchant(params = {}) {
       sources: [],
       bindings: [],
       mergedFrom: [],
+      ownerOpenid: openid,
       createdAt: new Date().toISOString(),
     };
     entityStore.set(id, entity);
   } else {
     entity = getOrBuildEntity(id);
     if (!entity) throw new BizError(404, 'entity not found');
+    const existingReq = claimRequestStore.get(id);
+    const owner = entity.ownerOpenid || (existingReq && existingReq.openid);
+    // 状态/所有权守卫：已认领(claimed)/冻结(suspended)不可再被认领，
+    // 已被他人认领或已有他人待审申请时拒绝，禁止把主体降级为 pending_review 或覆盖原申请人。
+    if (entity.claimState === 'claimed' || entity.claimState === 'suspended') {
+      throw new BizError(409, 'entity not claimable in current state');
+    }
+    if (owner && owner !== openid) {
+      throw new BizError(403, 'entity already claimed by another user');
+    }
+    if (entity.claimState === 'pending_review' && existingReq) {
+      // 本人重复认领：幂等返回，不覆盖凭证摘要与时间
+      return { entityId: id, claimState: 'pending_review' };
+    }
     entity.claimState = 'pending_review';
+    entity.ownerOpenid = openid;
     entityStore.set(id, entity);
   }
 
@@ -857,20 +907,13 @@ function bindPlatformEntry(params = {}) {
   if (!ALL_CHANNELS.includes(platform)) throw new BizError(400, 'unsupported platform');
   if (!isAllowedPlatformUrl(url)) throw new BizError(400, 'url not in whitelist');
 
-  let entity = getOrBuildEntity(entityId);
-  if (!entity) {
-    entity = {
-      id: entityId,
-      entityId,
-      name: '',
-      claimState: 'unclaimed',
-      verified: false,
-      sources: [],
-      bindings: [],
-      mergedFrom: [],
-    };
-    entityStore.set(entityId, entity);
-  }
+  const entity = getOrBuildEntity(entityId);
+  if (!entity) throw new BizError(404, 'entity not found');
+  // 归属校验：仅主体归属人（或审核通过已认领实体的 owner）可绑定/替换平台入口，
+  // 禁止任意 openid 给他人主体挂深链，且不为不存在的 entityId 凭空建主体。
+  const claimReq = claimRequestStore.get(entityId);
+  const owner = entity.ownerOpenid || (claimReq && claimReq.openid);
+  if (owner && owner !== openid) throw new BizError(403, 'not entity owner');
   const binding = {
     platform,
     url,

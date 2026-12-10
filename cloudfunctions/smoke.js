@@ -79,7 +79,15 @@ const ok = (res, label) => {
   const c2 = ok(await fn.claimCoupons.main({ openid: 'tester', channels: ['dianping', 'meituan', 'douyin', 'taobao'], autoClaimEnabled: true }), 'claimCoupons repeat');
   assert.equal(c2.newCoupons.length, 0, 'idempotent newCoupons');
   assert.equal(c2.alreadyClaimed.length, 4, 'alreadyClaimed');
-  console.log('PASS claimCoupons: three conditions + idempotency + no code');
+  // 授权渠道只取服务端夹具：客户端自报 authorizedChannels 不能绕过逐渠道授权。
+  // 夹具授权 = dianping/meituan/douyin；即便客户端自报 taobao/kuaishou 也绝不领到 kuaishou 券。
+  const cBypass = ok(await fn.claimCoupons.main({
+    openid: 'bypass-tester', channels: ['taobao', 'kuaishou'], autoClaimEnabled: true,
+    authorizedChannels: ['taobao', 'kuaishou'], // 恶意客户端自报授权
+  }), 'claimCoupons authorizedChannels bypass');
+  assert.equal(cBypass.newCoupons.length, 0, 'client authorizedChannels must NOT bypass server authority');
+  assert.deepEqual(cBypass.partialUnauthorized, ['taobao', 'kuaishou'], 'unauthorized channels reported');
+  console.log('PASS claimCoupons: three conditions + idempotency + no code + server-authoritative channels');
 
   // 6. watchPrice subscribe/unsubscribe
   const w1 = ok(await fn.watchPrice.main({ openid: 'tester', merchantId: 'm001', threshold: 80, action: 'subscribe' }), 'watchPrice sub');
@@ -110,7 +118,12 @@ const ok = (res, label) => {
 
   const claim = ok(await fn.claimMerchant.main({ openid: 'shop', entityId, evidence: '后台截图凭证原文很长敏感' }), 'claimMerchant');
   assert.equal(claim.claimState, 'pending_review');
-  console.log('PASS claimMerchant: pending_review + evidence digest');
+  // 归属守卫：他人不得认领已被本人认领(pending_review)的主体
+  const hijack = await fn.claimMerchant.main({ openid: 'attacker', entityId, evidence: '伪造凭证' });
+  assert.notEqual(hijack.code, 0, 'another openid must not hijack a pending_review entity');
+  const idem = ok(await fn.claimMerchant.main({ openid: 'shop', entityId }), 'claimMerchant idempotent');
+  assert.equal(idem.claimState, 'pending_review');
+  console.log('PASS claimMerchant: pending_review + evidence digest + ownership guard + idempotent');
 
   // CONTRACT：只有 claimState='claimed' 才可改；pending_review 尚未审核通过，仍不可改
   const up2 = await fn.upsertMerchantProfile.main({ openid: 'shop', entityId, name: '测试店(更新)' });
@@ -123,7 +136,12 @@ const ok = (res, label) => {
   assert.ok(bind.evidence && bind.evidence.includes('len='), 'evidence digest');
   const bindBad = await fn.bindPlatformEntry.main({ openid: 'shop', entityId, platform: 'dianping', url: 'https://evil.com/shop/123', evidence: 'x' });
   assert.notEqual(bindBad.code, 0, 'non-whitelist url rejected');
-  console.log('PASS bindPlatformEntry: whitelist + pending_verify + digest');
+  // 归属守卫 + 不凭空建主体：他人不可绑定、不存在的 entityId 直接拒绝
+  const bindHijack = await fn.bindPlatformEntry.main({ openid: 'attacker', entityId, platform: 'meituan', url: 'https://www.meituan.com/shop/1', evidence: 'x' });
+  assert.notEqual(bindHijack.code, 0, 'non-owner must not bind');
+  const bindGhost = await fn.bindPlatformEntry.main({ openid: 'attacker', entityId: 'ghost-entity', platform: 'dianping', url: 'https://www.dianping.com/shop/1', evidence: 'x' });
+  assert.notEqual(bindGhost.code, 0, 'must not auto-create entity on bind');
+  console.log('PASS bindPlatformEntry: whitelist + pending_verify + digest + ownership guard + no auto-create');
 
   // 10. listMergeCandidates + resolveMerge + splitEntity
   const cand = ok(await fn.listMergeCandidates.main({ confidenceMin: 0.7, confidenceMax: 1, limit: 10, offset: 0 }), 'listMergeCandidates');

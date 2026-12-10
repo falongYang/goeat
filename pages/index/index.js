@@ -30,7 +30,6 @@ const CATEGORIES = ['全部', '烧烤', '中餐', '面', '小吃', '快餐'];
 
 Page({
   data: {
-    statusTime: '00:24',
     location: '北京·石景山区',
     scenes: SCENES,
     scene: SCENES[0],
@@ -87,8 +86,12 @@ Page({
 
   loadMerchants: function () {
     const self = this;
+    // 请求序号保护：onShow/切换场景可能并发触发，只接受最后一次请求的结果，避免旧响应覆盖新状态（竞态）。
+    const seq = (this._loadSeq || 0) + 1;
+    this._loadSeq = seq;
     this.setData({ loadState: 'loading' });
     call('getMerchants', this.buildQuery()).then(function (res) {
+      if (seq !== self._loadSeq) return; // 过期响应，丢弃
       const list = (res && res.list) || [];
       self.setData({
         candidates: list,
@@ -98,6 +101,7 @@ Page({
         self.updateCondText();
       });
     }).catch(function (err) {
+      if (seq !== self._loadSeq) return; // 过期响应，丢弃
       self.setData({ candidates: [], activeMerchant: null, loadState: 'error' });
       self.updateCondText();
       toast((err && err.message) || '商家加载失败');
@@ -119,7 +123,10 @@ Page({
   updateCondText: function () {
     const f = (app && app.globalData && app.globalData.filter) || {};
     const n = this.data.candidates.length;
-    const budget = f.budget || '不限';
+    // 展示口径与 buildQuery 下发的 budgetToken 对齐：<20 显示「20以下」、100+ 显示「100以上」。
+    const BUDGET_LABELS = { '<20': '20以下', '20-50': '20-50', '50-100': '50-100', '100+': '100以上' };
+    const token = f.budgetToken || f.budget || '不限';
+    const budget = BUDGET_LABELS[token] || token;
     const rating = f.minRating ? ('⭐' + f.minRating + '+') : '⭐不限';
     const radius = f.radius ? (f.radius + 'km') : '不限';
     this.setData({ condText: n + ' 家 · 预算' + budget + ' · ' + rating + ' · ' + radius + ' 内' });
@@ -153,12 +160,23 @@ Page({
   },
 
   /* ---------- Canvas 2D 转盘 ---------- */
-  initCanvas: function () {
+  initCanvas: function (retry) {
     const self = this;
+    const attempt = retry || 0;
     wx.createSelectorQuery().select('#wheelCanvas').fields({ node: true, size: true }).exec(function (res) {
-      if (!res || !res[0] || !res[0].node) return;
+      if (!res || !res[0] || !res[0].node) {
+        // Canvas 节点偶发未就绪：有限重试 2 次，仍失败则保持「转盘还在初始化」提示。
+        if (attempt < 2) {
+          setTimeout(function () { self.initCanvas(attempt + 1); }, 150);
+        }
+        return;
+      }
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        if (attempt < 2) setTimeout(function () { self.initCanvas(attempt + 1); }, 150);
+        return;
+      }
       const dpr = (wx.getSystemInfoSync().pixelRatio) || 1;
       canvas.width = res[0].width * dpr;
       canvas.height = res[0].height * dpr;

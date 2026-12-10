@@ -1,18 +1,6 @@
 <!--pages/index/index.wxml-->
 <view class="page index-page">
-  <!-- 模拟状态栏（视觉还原原型；真机小程序状态栏由系统绘制） -->
-  <view class="statusbar">
-    <text class="sb-time">{{statusTime}}</text>
-    <view class="sb-icons"><text>▮▮▮</text><text>5G</text><text>📶</text><text>🔋</text></view>
-  </view>
-
-  <!-- 导航 -->
-  <view class="nav">
-    <text class="nav-title">美食转盘</text>
-    <view class="capsule"><text>•••</text><text class="sep"></text><text>◎</text></view>
-  </view>
-
-  <!-- 定位条 -->
+  <!-- 定位条（页面顶部首块；真机状态栏由系统绘制，无需模拟） -->
   <view class="locbar">
     <text class="loc">📍 {{location}} <text class="arrow">▾</text></text>
     <view class="loc-tools">

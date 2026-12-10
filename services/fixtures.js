@@ -923,7 +923,7 @@ const merchantSources = {
       },
       {
         "pairId": "cand-003",
-        "a": "dp-8803",
+        "a": "dp-8801",
         "b": "ks-4403",
         "confidence": 0.78,
         "signals": {

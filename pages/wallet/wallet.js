@@ -37,11 +37,27 @@ Page({
   },
 
   onLoad: function () {
-    this.setData({ autoCoupon: !!wx.getStorageSync('goeat_auto_coupon') });
+    const auto = !!wx.getStorageSync('goeat_auto_coupon');
+    this.setData({ autoCoupon: auto });
+    // 自动领券开关打开时，进页自动领一次（进程内去重，避免 onLoad/onShow 重复）。
+    if (auto) this.maybeAutoClaim();
     this.loadCoupons();
   },
 
-  onShow: function () { this.loadCoupons(); },
+  onShow: function () {
+    this.loadCoupons();
+    const auto = !!wx.getStorageSync('goeat_auto_coupon');
+    if (auto && this.data.autoCoupon !== auto) this.setData({ autoCoupon: auto });
+    this.maybeAutoClaim();
+  },
+
+  // 开关开启时自动领券：每个页面实例仅自动触发一次；关闭时不做任何动作。
+  maybeAutoClaim: function () {
+    const auto = !!wx.getStorageSync('goeat_auto_coupon');
+    if (!auto || this._autoClaimDone) return;
+    this._autoClaimDone = true;
+    this.claimCoupons(auto);
+  },
 
   loadCoupons: function () {
     const self = this;
@@ -69,15 +85,24 @@ Page({
   },
 
   onClaim: function () {
+    // 用户显式点击「立即领券」：按当前开关状态触发领券（开关关闭则仅做提示，不绕过用户意愿）。
+    const auto = !!wx.getStorageSync('goeat_auto_coupon');
+    if (!auto) {
+      toast('请先在「我的」开启自动领券');
+      return;
+    }
+    this.claimCoupons(auto);
+  },
+
+  // 实际领券公共方法：autoClaimEnabled 严格传用户开关状态（云函数默认关闭，开才传 true）。
+  claimCoupons: function (autoClaimEnabled) {
     const self = this;
     if (this.data.claiming) return;
     this.setData({ claiming: true });
     auth.getOpenid().then(function (openid) {
-      // 简化三条件：openid 有效 + 自动领券开关（用户可在「我的」打开）+ 渠道授权。
-      // 这里由按钮显式触发，等价于用户授权；渠道列表为全部 5 个，未授权渠道由后端部分降级。
+      // openid 有效 + 用户开关开启（autoClaimEnabled）+ 渠道授权；未授权渠道由后端部分降级。
       const channels = ALL_CHANNELS.map(function (c) { return c.key; });
-      // 按钮显式点击 = 用户授权，云函数默认关闭自动领券，这里显式开启
-      return call('claimCoupons', { openid: openid, channels: channels, autoClaimEnabled: true }).then(function (res) {
+      return call('claimCoupons', { openid: openid, channels: channels, autoClaimEnabled: !!autoClaimEnabled }).then(function (res) {
         const fresh = (res && res.newCoupons) || [];
         const partial = (res && res.partialUnauthorized) || [];
         let mine = [];

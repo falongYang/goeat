@@ -13,8 +13,9 @@
   <view wx:elif="{{loadState === 'error'}}" class="state-view">
     <view class="state-emoji">⚠️</view>
     <view class="state-title">详情加载失败</view>
-    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-desc">网络开小差了，请稍后重试；缺少商家参数时请返回列表重新进入</view>
     <view class="state-retry" bindtap="onRetry">重试</view>
+    <view class="state-retry secondary" bindtap="onBack">返回列表</view>
   </view>
   <block wx:if="{{merchant && loadState === 'ready'}}">
     <view class="card hero-card">
@@ -67,7 +68,7 @@
       <view wx:for="{{bindings}}" wx:key="platform" class="binding-item" data-url="{{item.url}}" bindtap="onBindingTap">
         <view class="row between">
           <text class="platform">{{item.platformName}}</text>
-          <text class="bind-state">{{item.bindState}}</text>
+          <text class="bind-state">{{item.bindStateName}}</text>
         </view>
         <view class="muted">{{item.url}}</view>
       </view>

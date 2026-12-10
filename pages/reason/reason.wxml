@@ -35,7 +35,8 @@
     <view class="card">
       <view class="h2">比价结论</view>
       <block wx:if="{{summary}}">
-        <view class="conclusion">★ 最优渠道：{{summary.bestQuote.channelName || summary.bestQuote.channel}} · 券后 ¥{{summary.bestPrice}}</view>
+        <view wx:if="{{summary.bestQuote}}" class="conclusion">★ 最优渠道：{{summary.bestQuote.channelName || summary.bestQuote.channel}} · 券后 ¥{{summary.bestPrice}}</view>
+        <view wx:else class="muted">暂无最优渠道</view>
         <view class="muted">最多省 ¥{{summary.maxSaving}}（{{summary.savingRate}}）· 市场均价 ¥{{summary.marketAvgPrice}}</view>
         <view wx:if="{{summary.stale}}" class="warn">⏰ 报价可能已变化，请以下单页为准</view>
         <view class="link" bindtap="onCompareTap">查看五渠道比价 ›</view>

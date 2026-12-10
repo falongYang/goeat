@@ -69,7 +69,7 @@
     </view>
   </view>
 
-  <!-- 查看我绑定的来源 -->
-  <button class="link-entry" bindtap="goSources">查看我绑定的来源 <text class="entry-arrow">›</text></button>
+  <!-- 查看全部来源（来源页按 scene 展示全量，无需按商家 id 过滤） -->
+  <button class="link-entry" bindtap="goSources">查看全部来源 <text class="entry-arrow">›</text></button>
   <button class="link-entry secondary" bindtap="goList">逛逛商家列表 <text class="entry-arrow">›</text></button>
 </view>

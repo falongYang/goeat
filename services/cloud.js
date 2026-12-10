@@ -348,7 +348,12 @@ function localShim(name, data) {
   }
 }
 
-/** 统一入口：云调用优先，失败/不可用走本地 shim；始终 resolve 解包后的 data。 */
+/**
+ * 统一入口（CONTRACT.md §1.1）：
+ *   - 云环境不可用 / 传输层失败(fail) / 调用抛错 → 本地 shim 降级（离线能力保留）；
+ *   - 云函数业务错误(res.result.code!==0) → 原样 reject(Error(message))，
+ *     绝不用本地夹具伪装成功（如把"认领被拒"伪装成 pending_review）。
+ */
 function callFunction(name, data) {
   if (!cloudAvailable()) return Promise.resolve(localShim(name, data));
 
@@ -360,15 +365,19 @@ function callFunction(name, data) {
         success: function (res) {
           var result = res && res.result;
           if (result && result.code === 0) return resolve(result.data);
-          reject(new Error((result && result.message) || ('云函数 ' + name + ' 返回异常')));
+          // 业务错误：打标记后原样拒绝，不进入下面的传输层降级分支
+          var err = new Error((result && result.message) || ('云函数 ' + name + ' 返回异常'));
+          err.goeatBusinessError = true;
+          reject(err);
         },
         fail: function (err) { reject(err); }
       });
     } catch (err) {
       reject(err);
     }
-  }).catch(function () {
-    return localShim(name, data);
+  }).catch(function (err) {
+    if (err && err.goeatBusinessError) throw err; // 业务错误不降级，暴露给调用方
+    return localShim(name, data);                  // 仅传输层失败/不可用降级
   });
 }
 
