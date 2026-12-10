@@ -1,6 +1,6 @@
 # goeat v2.0 发布交接清单（登录体系 / 渠道授权 / 定位 / 真实数据 + 自有后端）
 
-> 更新时间：2026-12-10 16:00（Asia/Shanghai）· 口径源：`CONTRACT.md` §8 / §9。
+> 更新时间：2026-12-10 16:16（Asia/Shanghai）· 口径源：`CONTRACT.md` §8 / §9。
 > 分层陈述已验证事实；本地测试、Git 提交/推送、curl 门禁均为交付边界，**不等同于线上小程序正式版已发布**。
 
 ---
@@ -19,6 +19,7 @@
 - 渠道授权：`services/providers.js` 五平台状态机，无凭据全 `unauthorized`。
 - 定位：`services/location.js`，逆地理走自有后端代理，失败按 §8.3 降级、绝不伪造地址。
 - 商家代理：`services/cloud.js` 为 §8.5 七接口补 shim 降级，结构与云端一致。
+- **手机号自有解密兜底（本轮修复）**：`cloudfunctions/_shared/runtime.js` 的 `getPhoneNumber` 原仅认 openapi 明文 `phone`，与 auth-service `decryptPhone` 成功态只回 `phoneMask`（明文不出服务端）不一致，导致 openapi 不通时误落 503。现已改为优先尝试 openapi，失败后走自有后端 `/api/phone/decrypt`，采信 `state:'bound' && source:'real'` 的脱敏号 `phoneMask`（正则 `\d{3}\*{4}\d{4}` 校验，防伪造），`services/auth.js` 同步只接受真源脱敏号、拒绝 degraded。明文手机号全程不出服务端（§8.0 红线）。
 
 ### B 线 — 审计高置信度缺陷修复
 - 云函数层 7（P1×2）、服务层 4（P1×3）、页面层 8（P1×1）已随 v2.0 修复。
@@ -38,15 +39,16 @@
 - `backend/SERVICE-OPPORTUNITIES.md` 记录剩余后端机会分析（结论：能力已覆盖，缺的是集成决策）。
 
 ## 3. 已验证事实（截至 2026-12-10 16:00）
-- 全量回归 **10/10 PASS**：test_contract / test_pricing / test_entity / test_services_v13 / test_auth_nav_wiring / test_shim_cloud_parity / test_v14_acceptance / test_v2_contract / test_backend_contract / test_cloud_proxy。
+- 全量回归 **11/11 PASS**：test_contract / test_pricing / test_entity / test_services_v13 / test_auth_nav_wiring / test_shim_cloud_parity / test_v14_acceptance / test_v2_contract / test_backend_contract / test_cloud_proxy / **test_phone_decrypt_fallback**。
 - shim↔cloud 对拍 15 组全 PASS；`node --check`、`bash -n` 全通过。
 - `node cloudfunctions/generate.js` 重生成 29 云函数，28 入口含新端口映射与新公网 IP，语法零失败。
 - 新服务器 `39.96.117.42`（root，Ubuntu 22.04，Node v22.24.0）已免密部署：七服务 systemd unit 全 active，公网 `/health` 七端口全 200。
 - 端到端实测：五平台比价返回真实五槽报价、keyless 逆地理（北京）返回 `source:'real',provider:'keyless'`、绑定写入读回脱敏（`138****8888`）与 `source:'real'`。
 
 ## 4. 仓库
-- 本轮改动（46 个暂存文件）已提交：`4439943 feat(backend): 新增 data/consent 服务与云上兜底切新服务器`。
-- 推送 `origin/main` 受本机网络限流影响，首次直连超时；见第 6 节待办确认推送状态。
+- 上轮改动已提交：`4439943 feat(backend): 新增 data/consent 服务与云上兜底切新服务器`、`eb29fc9 docs: 更新 v2.0 发布交接清单`。
+- 本轮（手机号自有解密兜底修复 + 回归测试）改动待提交：30 个修改文件（`cloudfunctions/_shared/runtime.js`、`services/auth.js` 及重生成的 28 个云函数入口）+ 1 个新增 `tests/test_phone_decrypt_fallback.js`。
+- 推送 `origin/main` 曾受本机网络限流影响，首次直连超时；见第 6 节待办确认推送状态。
 
 ## 5. 云上链路口径
 - `cloudfunctions/_shared/runtime.js` 的 `CLOUD_BACKEND_HOST = http://39.96.117.42` 为真实云函数环境的公网兜底；本地/CI 无 SDK 时仍连 `127.0.0.1`，保证离线对拍一致。任何 env 配置始终优先。
@@ -55,7 +57,7 @@
 
 ## 6. 待 lead / 用户操作
 ### 6.1 集成决策（用户已授权 lead 决策，需最终确认）
-1. **手机号解密通道**：微信认证已完成。二选一：A) 云开发 `cloud.openapi.phonenumber.getPhoneNumber` 自动解密（runtime.js 已优先尝试）；B) 自有 auth-service 官方直连（填真实 `WECHAT_APPID`/`WECHAT_APPSECRET` 后调 cgi-bin/token + getuserphonenumber）。两者均未配真实凭据前保持 `auth_required` 降级。
+1. **手机号解密通道**：微信认证已完成。`runtime.js` 已做双通道兜底：优先 A) 云开发 `cloud.openapi.phonenumber.getPhoneNumber` 自动解密；不通时自动走 B) 自有 auth-service `/api/phone/decrypt`（已在云服务器部署）。两条通道均只需微信侧凭据/授权，无需用户手工注入公钥参数。当前云服务器未配 `WECHAT_APPID`/`WECHAT_APPSECRET`，且云环境 openapi 需在真机云函数中生效，故未配齐前仍保持 `auth_required` 降级（不伪造）。真机体验版需验证 A 通道确实可用；若不可用，请在云开发控制台为 `getPhoneNumber` 配置 `WECHAT_APPID`/`WECHAT_APPSECRET` 走 B 通道。
 2. **授权真值接入**：`channelAuthState` 当前读 price-service `/api/channels/state`；可切到 consent-service `/api/state` 作为 grant/deny 权威。
 3. **绑定权威切换**：auth-service 已优先读写 data-service（3204），不可达回退 Map；可直接以 data-service 为权威账本（已为 node:sqlite 持久化）。
 4. **数据库**：新服务器已有 MySQL(127.0.0.1:3306) 与 Redis(docker:6379)；当前 data-service/consent-service 用 node:sqlite 文件库（`/opt/goeat/data/*.db`，已验证）。如需迁 MySQL 需另立改造（超出本轮已验收范围）。

@@ -1666,8 +1666,11 @@ function maskPhone(phone) {
 
 /**
  * getPhoneNumber（§8.5）：code 来自 button；优先 cloud.openapi.phonenumber.getPhoneNumber 解密，
- * 后端 auth-service /api/phone/decrypt 代理兜底；未认证/失败一律
- * {code:503,message:'authentication required'}，绝不生成假手机号。
+ * 后端 auth-service /api/phone/decrypt 代理兜底。
+ * 成功返回 {phone?,countryCode,phoneMask?,source,degraded}：
+ *  - openapi 直连解密拿到明文 → source:'real',degraded:false，带 phone（兼容 services/auth.js 旧口径）+ phoneMask；
+ *  - 自有后端解密（§9.5，认证完成）只回脱敏号 → source:'real',degraded:false，带 phoneMask（明文不出服务端红线）；
+ *  - 未认证/失败 → {code:503,message:'authentication required'}，绝不生成假手机号/假脱敏号。
  * 入参 code 为微信一次性凭证，绝不落日志/返回体。
  */
 async function getPhoneNumber(params = {}) {
@@ -1681,20 +1684,55 @@ async function getPhoneNumber(params = {}) {
       const info = data && (data.phoneInfo || data);
       const phone = info && (info.purePhoneNumber || info.phoneNumber);
       if (phone) {
-        return { phone: String(phone), countryCode: String(info.countryCode || '86') };
+        const digits = String(phone).replace(/\D/g, '');
+        const phoneMask = digits.length >= 7
+          ? `${digits.slice(0, 3)}****${digits.slice(-4)}`
+          : maskPhone(phone);
+        return {
+          phone: String(phone),
+          phoneMask,
+          countryCode: String(info.countryCode || '86'),
+          source: 'real',
+          degraded: false,
+        };
       }
     } catch (_e) {
       /* 认证未就绪/解密失败：继续尝试后端代理，最后统一 503 降级 */
     }
   }
-  // 2) 自有后端 auth-service 代理兜底
+  // 2) 自有后端 auth-service 代理兜底（§9.5：openapi 不通时走此路）
   if (code) {
     const res = await backendRequest('POST', `${backendBase('auth')}/api/phone/decrypt`, { code });
     const data = unwrapBackendEnvelope(res);
     if (data && data.state === 'auth_required') return { code: 503, message: 'authentication required' };
+    // 安全红线（§8.0/§9.2）：自有服务端只回脱敏号，明文绝不出服务端。
+    // 认证完成时 data.state==='bound' 且 data.source==='real'，phoneMask 为真值；绝不伪造。
+    const bound = data && data.state === 'bound' && data.source === 'real';
+    const phoneMask = data && typeof data.phoneMask === 'string' && /\d{3}\*{4}\d{4}/.test(data.phoneMask)
+      ? data.phoneMask
+      : null;
     const phone = data && (data.purePhoneNumber || data.phoneNumber || data.phone);
-    if (phone) {
-      return { phone: String(phone), countryCode: String((data && data.countryCode) || '86') };
+    if (bound && phoneMask) {
+      // 仅透传服务端已脱敏的真值；不构造/猜测明文 phone 字段。
+      return {
+        phoneMask,
+        countryCode: String((data && data.countryCode) || '86'),
+        source: 'real',
+        degraded: false,
+      };
+    }
+    // 兼容历史直连接口：若后端明确返回明文（且非 auth_required），按真实脱敏后再回。
+    if (phone && !bound) {
+      const digits = String(phone).replace(/\D/g, '');
+      if (digits.length >= 7) {
+        return {
+          phone: String(phone),
+          phoneMask: `${digits.slice(0, 3)}****${digits.slice(-4)}`,
+          countryCode: String((data && data.countryCode) || '86'),
+          source: 'real',
+          degraded: false,
+        };
+      }
     }
   }
   // 3) 未认证/未就绪/失败：统一 503，绝不伪造

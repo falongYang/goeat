@@ -208,9 +208,10 @@ function setOpenid(id) {
 
 /**
  * v2.0 §8.1：微信手机号解密结果适配。
- * 调 getPhoneNumber 云函数；仅当云端返回真实号码（成功包络 code:0 + data.phone）
- * 才计算脱敏掩码并返回 state:'bound'；未认证 / 后端未就绪 / 失败一律
- * {state:'auth_required'}，绝不生成假手机号、绝不回显 code。
+ * 调 getPhoneNumber 云函数；成功包络 code:0 + data 且非降级时：
+ *  - data.phoneMask（自有解密，明文不出服务端）→ 直接采用真值脱敏号；
+ *  - 或 data.phone（openapi 直连）→ 客户端计算脱敏掩码；
+ * 未认证 / 降级 / 后端未就绪 / 失败一律 {state:'auth_required'}，绝不生成假手机号、绝不回显 code。
  * @param {string} code 微信 button 获取的一次性凭证
  * @returns {Promise<{state:'bound'|'auth_required'|'failed',phoneMask?:string}>}
  */
@@ -243,7 +244,19 @@ function getPhone(code) {
             done({ state: 'auth_required' });
             return;
           }
-          var phone = result.data.phone;
+          var data = result.data;
+          // 降级响应（degraded:true / 非 real）一律不采信，绝不展示假脱敏号。
+          if (data.degraded === true || (data.source && data.source !== 'real')) {
+            done({ state: 'auth_required' });
+            return;
+          }
+          // 自有解密路径：明文不出服务端，直接采用服务端已脱敏的真值（须符合 前3****后4）。
+          if (typeof data.phoneMask === 'string' && /^\d{3}\*{4}\d{4}$/.test(data.phoneMask)) {
+            done({ state: 'bound', phoneMask: data.phoneMask });
+            return;
+          }
+          // openapi 直连兼容路径：云端返回明文 phone，客户端本地计算脱敏（不回显明文）。
+          var phone = data.phone;
           if (typeof phone !== 'string' || !phone) {
             done({ state: 'auth_required' });
             return;
