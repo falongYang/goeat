@@ -27,7 +27,10 @@
       <text wx:else class="bound-tag">已绑定</text>
     </view>
     <!-- 手机号授权降级提示：可解释、可执行，绝不暴露技术细节或伪造成功态 -->
-    <view wx:if="{{phoneHint}}" class="phone-hint">{{phoneHint}}</view>
+    <view wx:if="{{phoneHint}}" class="phone-hint">
+      <view class="phone-hint-title">{{phoneHint}}</view>
+      <view wx:for="{{phoneHintSteps}}" wx:key="*this" class="phone-hint-step">{{item}}</view>
+    </view>
   </view>
 
   <!-- v1.3 §6.3 未登录引导态（空态提示 + 授权引导） -->
