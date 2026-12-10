@@ -82,6 +82,16 @@ Page({
     const self = this;
     const merchantId = e.currentTarget.dataset.id;
     if (!merchantId) return;
+    // 防重入：同一商家重复点「取消订阅」会并发写后端；进行中直接忽略，
+    // 并在界面上给出「处理中…」反馈，避免重复成功提示。
+    if (this._unsubBusy && this._unsubBusy[merchantId]) return;
+    this._unsubBusy = this._unsubBusy || {};
+    this._unsubBusy[merchantId] = true;
+    this._patchUnsubLabel(merchantId, '处理中…');
+    const release = function () {
+      self._unsubBusy[merchantId] = false;
+      self._patchUnsubLabel(merchantId, '取消订阅');
+    };
     auth.getOpenid().then(function (openid) {
       return call('watchPrice', {
         openid: openid,
@@ -89,11 +99,22 @@ Page({
         action: 'unsubscribe'
       });
     }).then(function () {
+      release();
       wx.showToast({ title: '已取消订阅', icon: 'success' });
       self.load();
     }).catch(function (err) {
+      release();
       toast((err && err.message) || '取消订阅失败');
     });
+  },
+
+  // 仅更新指定商家的按钮文案，不触碰列表数据（避免与 load 的 setData 竞争）。
+  _patchUnsubLabel: function (merchantId, text) {
+    const patch = {};
+    this.data.list.forEach(function (w, i) {
+      if (w && w.merchantId === merchantId) patch['list[' + i + ']._cancelText'] = text;
+    });
+    if (Object.keys(patch).length) this.setData(patch);
   },
 
   onRetry: function () { this.load(); },

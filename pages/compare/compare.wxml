@@ -13,13 +13,13 @@
   <view wx:elif="{{loadState === 'empty'}}" class="state-view">
     <view class="state-emoji">💰</view>
     <view class="state-title">暂无可用报价</view>
-    <view class="state-desc">五个渠道均未授权或暂无数据，可稍后重试或前往卡包授权渠道</view>
+    <view class="state-desc">五个渠道均未授权或暂无数据，可稍后重试或在「我的」页发起渠道授权</view>
     <view class="state-retry" bindtap="onRetry">重试</view>
   </view>
   <view wx:elif="{{loadState === 'error'}}" class="state-view">
     <view class="state-emoji">⚠️</view>
     <view class="state-title">比价加载失败</view>
-    <view class="state-desc">报价加载失败或渠道未授权，请检查网络或前往卡包授权</view>
+    <view class="state-desc">报价加载失败或渠道未授权，请检查网络或在「我的」页发起渠道授权</view>
     <view class="state-retry" bindtap="onRetry">重试</view>
   </view>
 

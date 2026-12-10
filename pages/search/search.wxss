@@ -13,7 +13,7 @@
 
 .scenes { white-space: nowrap; margin-bottom: var(--space-3); }
 .scene {
-  display: inline-block; padding: 12rpx 28rpx; margin-right: 14rpx;
+  display: inline-flex; align-items: center; min-height: 88rpx; padding: 12rpx 28rpx; margin-right: 14rpx;
   border-radius: 32rpx; font-size: var(--text-sm);
   background: var(--card); color: var(--ink-2);
 }

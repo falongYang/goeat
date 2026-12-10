@@ -59,7 +59,10 @@
   <view class="card channel-card">
     <view class="h2">渠道授权</view>
     <view wx:if="{{channelsState === 'loading'}}" class="muted">加载中…</view>
-    <view wx:elif="{{channelsState === 'degraded'}}" class="muted">暂无数据/待授权（后端未就绪）</view>
+    <view wx:elif="{{channelsState === 'degraded'}}" class="degraded-tip">
+      <view class="muted">暂无数据/待授权（后端未就绪）</view>
+      <view class="channel-auth" bindtap="onChannelRetry">重试</view>
+    </view>
     <block wx:else>
       <view wx:for="{{channels}}" wx:key="platform" class="channel-row">
         <view class="channel-label">{{item.label}}</view>

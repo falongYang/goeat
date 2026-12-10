@@ -30,7 +30,7 @@
         <view class="watch-state {{item.subscribed ? 'on' : ''}}">{{item.subscribed ? '订阅中' : '已暂停'}}</view>
       </view>
       <view class="muted">目标价 ≤ {{item.thresholdText}}<text wx:if="{{item.timeText}}"> · {{item.timeText}}</text></view>
-      <view class="watch-cancel" data-id="{{item.merchantId}}" bindtap="onUnsubscribe">取消订阅</view>
+      <view class="watch-cancel" data-id="{{item.merchantId}}" bindtap="onUnsubscribe">{{item._cancelText || '取消订阅'}}</view>
     </view>
     <view class="empty">已显示全部降价提醒</view>
   </block>

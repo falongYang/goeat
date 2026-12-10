@@ -183,7 +183,14 @@ Page({
 
   onChannelTip: function () {
     const list = this.data.unauthorized;
-    if (!list.length) { toast('所有渠道均已授权'); return; }
+    if (!list.length) {
+      wx.showModal({
+        title: '未授权渠道',
+        content: '当前没有检测到未授权渠道；若领券失败，请确认已在对应平台官方渠道完成授权后再试',
+        showCancel: false
+      });
+      return;
+    }
     wx.showModal({
       title: '未授权渠道',
       content: list.join('、') + '\n请在对应平台官方渠道完成授权后再领券',

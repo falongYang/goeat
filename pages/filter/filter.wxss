@@ -3,7 +3,7 @@
 .head { margin-bottom: 20rpx; }
 .group { margin-bottom: 20rpx; }
 .opts { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 16rpx; }
-.opt { padding: 12rpx 26rpx; border-radius: 32rpx; background: var(--bg); color: var(--ink-2); font-size: var(--text-sm); }
+.opt { display: inline-flex; align-items: center; min-height: 88rpx; padding: 12rpx 26rpx; border-radius: 32rpx; background: var(--bg); color: var(--ink-2); font-size: var(--text-sm); }
 .opt.active { background: var(--primary); color: var(--card); font-weight: 600; }
 .val { color: var(--primary); font-weight: 600; }
 .footer { display: flex; gap: 20rpx; margin-top: 32rpx; }

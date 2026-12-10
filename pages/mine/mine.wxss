@@ -29,6 +29,7 @@
 .phone-hint-title { font-weight: 600; margin-bottom: 8rpx; }
 .phone-hint-step { color: var(--ink); font-size: 23rpx; line-height: 1.8; }
 .channel-card, .location-card { margin-bottom: 20rpx; }
+.degraded-tip { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .channel-row { display: flex; align-items: center; gap: 16rpx; min-height: 88rpx; border-bottom: 1rpx solid var(--line); }
 .channel-row:last-child { border-bottom: none; }
 .channel-label { flex: 1; font-size: var(--text-sm); color: var(--ink); }

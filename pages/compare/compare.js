@@ -156,18 +156,28 @@ Page({
     if (!this.data.hasQuotes || this.data.bestPrice == null) { toast('暂无最优价，无法订阅'); return; }
     wx.showModal({
       title: '🔔 降价提醒',
-      content: '输入目标价（低于该价时提醒），当前券后最优 ¥' + self.data.bestPrice,
+      content: '输入目标价（严格低于当前券后最优价时提醒），当前券后最优 ¥' + self.data.bestPrice,
       editable: true,
-      placeholderText: '例如 ' + self.data.bestPrice,
+      // 占位给一个真实低于最优价的示例（约 9 折、两位小数），避免用户照抄最优价而必然被边界校验拒绝。
+      placeholderText: '例如 ' + Math.max(0.01, Math.floor(self.data.bestPrice * 90) / 100),
       success: function (res) {
         if (!res.confirm) return;
-        const threshold = Number(res.content);
-        if (!isFinite(threshold) || threshold <= 0) { toast('请输入有效价格'); return; }
-        // P2-7：目标价必须严格低于当前券后最优价，否则订阅无意义。
+        const raw = typeof res.content === 'string' ? res.content.trim() : '';
+        const threshold = Number(raw);
+        // 边界校验：空白、非数字、NaN、Infinity、负数、0 一律拒绝；两位小数以内。
+        if (!raw || !/^\d+(\.\d{1,2})?$/.test(raw) || !isFinite(threshold) || threshold <= 0) {
+          toast('请输入有效价格（最多两位小数）');
+          return;
+        }
+        // P2-7：目标价必须严格低于当前券后最优价，否则订阅无意义；上限兜底防止订阅离谱阈值。
         if (threshold >= self.data.bestPrice) {
           toast('目标价需低于当前最优价 ¥' + self.data.bestPrice);
           return;
         }
+        if (threshold > 1000000) { toast('目标价超出可订阅范围'); return; }
+        // 防重入：连点「降价提醒」会弹出多个输入框并重复写订阅，进行中直接忽略。
+        if (self._subscribing) return;
+        self._subscribing = true;
         auth.getOpenid().then(function (openid) {
           return call('watchPrice', {
             openid: openid,
@@ -181,7 +191,9 @@ Page({
             threshold: threshold
           });
           wx.showToast({ title: '已订阅降价提醒', icon: 'success' });
+          self._subscribing = false;
         }).catch(function (err) {
+          self._subscribing = false;
           toast((err && err.message) || '订阅失败');
         });
       }

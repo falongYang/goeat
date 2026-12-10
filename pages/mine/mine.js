@@ -143,6 +143,9 @@ Page({
       const id = app.globalData.openid;
       this.setData({ openid: id, openidMask: maskOpenid(id), isMock: isMockOpenid(id), loggedIn: true });
       this.loadProfile(id);
+    } else {
+      // 未登录：无 openid 可查渠道，降级为五平台「待授权」，避免 channelsState 永久停在 loading。
+      this._degradeChannels();
     }
   },
 
@@ -155,10 +158,11 @@ Page({
       self._degradeChannels();
       return;
     }
+    if (!openid) { self._degradeChannels(); return; }
     this.setData({ channelsState: 'loading' });
     Promise.resolve(svc.getChannelAuthState(openid)).then(function (res) {
-      if (!res || res.degraded) { self._degradeChannels(); return; }
-      const raw = Array.isArray(res.list) ? res.list : [];
+      if (!res || res.degraded || !Array.isArray(res.list) || !res.list.length) { self._degradeChannels(); return; }
+      const raw = res.list;
       const channels = raw.map(function (c) {
         const state = CHANNEL_STATE_TEXT[c.state] ? c.state : 'unauthorized';
         return {
@@ -178,6 +182,13 @@ Page({
       return { platform: p, label: PLATFORM_LABELS[p], state: 'unauthorized', stateText: '待授权', authorizedAt: '' };
     });
     this.setData({ channels: list, channelsState: 'degraded' });
+  },
+
+  // 降级态「重试」：有 openid 重新拉服务端真值；未登录保持降级，不伪装授权。
+  onChannelRetry: function () {
+    const id = (app && app.globalData && app.globalData.openid) || this.data.openid;
+    if (!id) { toast('请先登录后再查看渠道授权'); return; }
+    this.loadProfile(id);
   },
 
   // §8.1 手机号授权：拿到 code 调 auth.getPhone(code)，按 state 展示，绝不显示假手机号。
@@ -251,31 +262,46 @@ Page({
 
   // §8.3 定位授权引导：走 location 服务真实定位，失败降级，绝不伪造地址。
   onLocationAuth: function () {
+    // 防重入：连续点击「重新定位」会并发 wx.getLocation 与逆地理编码，
+    // 旧请求晚到会覆盖新结果。进行中直接忽略重复点击；用序号兜底丢弃过期响应。
+    if (this._locating) return;
+    this._locating = true;
+    const seq = (this._locSeq || 0) + 1;
+    this._locSeq = seq;
+    const self = this;
+    const finish = function () { self._locating = false; };
     const svc = locationSvc();
     if (!svc) {
       this.setData({ locationText: '定位暂不可用', locationConsent: false });
       toast('定位暂不可用');
+      finish();
       return;
     }
-    const self = this;
     Promise.resolve(svc.getPosition()).then(function (pos) {
+      if (seq !== self._locSeq) return; // 过期响应，丢弃（避免覆盖新一次定位结果）
       if (!pos || pos.denied) {
         self.setData({ locationText: '定位暂不可用', locationConsent: false });
         toast('定位授权未开启');
+        finish();
         return;
       }
       self.setData({ locationConsent: true });
       if (typeof svc.resolveLocation === 'function') {
         return Promise.resolve(svc.resolveLocation(pos)).then(function (r) {
+          if (seq !== self._locSeq) return; // 过期响应，丢弃
           if (r && !r.degraded && (r.address || r.city || r.district)) {
             self.setData({ locationText: r.address || r.city || r.district });
           } else {
             self.setData({ locationText: '定位暂不可用' });
           }
+          finish();
         });
       }
+      finish();
     }).catch(function () {
+      if (seq !== self._locSeq) return; // 过期响应，丢弃
       self.setData({ locationText: '定位暂不可用', locationConsent: false });
+      finish();
     });
   },
 
