@@ -46,9 +46,9 @@
 - 端到端实测：五平台比价返回真实五槽报价、keyless 逆地理（北京）返回 `source:'real',provider:'keyless'`、绑定写入读回脱敏（`138****8888`）与 `source:'real'`。
 
 ## 4. 仓库
-- 上轮改动已提交：`4439943 feat(backend): 新增 data/consent 服务与云上兜底切新服务器`、`eb29fc9 docs: 更新 v2.0 发布交接清单`。
-- 本轮（手机号自有解密兜底修复 + 回归测试）改动待提交：30 个修改文件（`cloudfunctions/_shared/runtime.js`、`services/auth.js` 及重生成的 28 个云函数入口）+ 1 个新增 `tests/test_phone_decrypt_fallback.js`。
-- 推送 `origin/main` 曾受本机网络限流影响，首次直连超时；见第 6 节待办确认推送状态。
+- 已提交并推送 `origin/main`：`4439943`、`eb29fc9`（上轮），`363aad4 fix(auth): 手机号自有解密兜底对齐脱敏号口径 + 交接清单更新`（本轮，32 文件）。
+- 本轮改动：`cloudfunctions/_shared/runtime.js`、`services/auth.js`、重生成的 28 个云函数入口、新增 `tests/test_phone_decrypt_fallback.js`、本清单。
+- 推送已确认成功（`eb29fc9..363aad4 main -> main`）。
 
 ## 5. 云上链路口径
 - `cloudfunctions/_shared/runtime.js` 的 `CLOUD_BACKEND_HOST = http://39.96.117.42` 为真实云函数环境的公网兜底；本地/CI 无 SDK 时仍连 `127.0.0.1`，保证离线对拍一致。任何 env 配置始终优先。
@@ -66,7 +66,7 @@
 7. **五平台授权**：由小程序用户登录后选择授权；开放平台 OAuth 回调地址与 token 托管落点（§8.8 未列）仍待定。
 
 ### 6.2 部署与上线
-- 确认 commit `4439943` 已推送 origin/main（见第 4 节）。
+- commit `4439943` / `eb29fc9` / `363aad4` 均已推送 origin/main（见第 4 节）。
 - 增量部署 v2.0 新增 7 个云函数（getPhoneNumber / bindPhone / getProfile / channelAuthState / startChannelAuth / reverseGeocode / merchantProxy）及全部受影响函数（runtime.js 已更新，需重新上传）。
 - 真机体验版走查（登录授权、渠道授权、定位、比价、搜索、收藏、分享、降价提醒）后，在微信公众平台提交审核发布正式版。
 
