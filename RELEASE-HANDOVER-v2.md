@@ -1,71 +1,78 @@
 # goeat v2.0 发布交接清单（登录体系 / 渠道授权 / 定位 / 真实数据 + 自有后端）
 
-> 生成时间：2026-12-10 · 口径源：`CONTRACT.md` §8（v2.0 小程序侧）、§9（自有后端服务契约，v2.0 增量）。
-> 本清单区分五个验收层级：本地 → 仓库 → 云端 → 代码包 → 平台。每层只陈述已验证事实，未验证项明确标注「待操作」。
-> 边界声明：本地测试、Git 提交/推送、后端服务 curl 门禁均为可验证的**交付边界**，**均不等同于线上正式版已发布**。
+> 更新时间：2026-12-10 16:00（Asia/Shanghai）· 口径源：`CONTRACT.md` §8 / §9。
+> 分层陈述已验证事实；本地测试、Git 提交/推送、curl 门禁均为交付边界，**不等同于线上小程序正式版已发布**。
 
 ---
 
 ## 1. 版本基线
 | 项 | 值 |
 |---|---|
-| AppID | `wxdeababf4e98c7ed8` |
+| AppID | `wxdeababf4e98c7ed8`（以 CONTRACT.md 为准） |
 | 云环境 ID | `cloud1-d3gzwwnnub56d09f9` |
-| 仓库 | `https://github.com/falongYang/goeat`（PUBLIC） |
-| 分支 | `main` |
-| 契约 | `CONTRACT.md` §8 / §9（v2.0 增量，写域互斥、服务端重算、单一源生成回读） |
+| 仓库 | `https://github.com/falongYang/goeat`（PUBLIC），分支 `main` |
+| 契约 | `CONTRACT.md` §8 / §9（写域互斥、服务端重算、单一源生成回读） |
 
-## 2. 本轮交付范围（三条并行线，已全部完成并验证）
+## 2. 本轮交付范围
 ### A 线 — v2.0 架构与前端骨架（不伪造真实数据）
-- 登录体系：`services/auth.js` 的 `getPhone` / `bindPhone` / `getProfile`；微信 `getOpenid` + 手机号 `getPhoneNumber`，认证前一律 `auth_required` 降级。
-- 渠道授权：`services/providers.js` 五平台授权状态机（`getChannelAuthState` / `startChannelAuth`），无凭据全部 `unauthorized`、不伪造授权态。
-- 定位：`services/location.js` 新增，`getPosition()` 取经纬度、`resolveLocation()` 逆地理编码走自有后端代理；无 key 降级为 §8.3 规定体，`source:'fixture'`。
-- 真实商家数据代理：`services/cloud.js` 为 §8.5 七个接口补 shim 降级，结构与云端一致、带 `source` 标识；空 openid 早返回避免多余字段分叉。
+- 登录：`services/auth.js`（getPhone / bindPhone / getProfile），微信 getOpenid + 手机号 getPhoneNumber；未认证一律 `auth_required` 降级。
+- 渠道授权：`services/providers.js` 五平台状态机，无凭据全 `unauthorized`。
+- 定位：`services/location.js`，逆地理走自有后端代理，失败按 §8.3 降级、绝不伪造地址。
+- 商家代理：`services/cloud.js` 为 §8.5 七接口补 shim 降级，结构与云端一致。
 
-### B 线 — 审计缺陷修复（仅只读取证复现的高置信度项）
-- 云函数层 7 条（含 P1×2）、服务层 4 条（含 P1×3）、页面层 8 条（含 P1×1）已纳入 v2.0 一并修。
-- 关键口径：`utils/entity.js` 对齐 `cloudfunctions/_shared/runtime.js`（去重权重 0.45/0.25/0.2/0.1、`strongIdMatch` 且 >1000m 封顶 0.919、`diceCoefficient`、`decision` 三枚举）；`claimState` 归属守卫统一为 `pending_review`/`claimed`（§8.7）。
+### B 线 — 审计高置信度缺陷修复
+- 云函数层 7（P1×2）、服务层 4（P1×3）、页面层 8（P1×1）已随 v2.0 修复。
+- 去重/实体/归属口径与 `cloudfunctions/_shared/runtime.js` 对齐（权重 0.45/0.25/0.2/0.1、`claimState` 两枚举等）。
 
-### C 线 — 自有后端服务（`backend/**`，零依赖 `node:http`，source 标识 + 降级路径）
-| 服务 | 端口 | 接口 | 对接云函数（§8.5） |
-|---|---|---|---|
-| `backend/price-service/` | 3101 | `/health`、`/api/quotes`、`/api/compare`、三条 channels 接口 | `comparePrices` / 渠道状态 |
-| `backend/merchant-service/` | 3102 | `/health`、`/api/merchants`、`/api/merchants/:id/sources` | `getMerchants` / `searchMerchants`（商家从五平台取数） |
-| `backend/auth-service/` | 3201 | `/health`、`/api/phone/decrypt`、`/api/phone/bind`、`/api/profile` | `getPhoneNumber` / `bindPhone` / `getProfile` |
-| `backend/geo-service/` | 3202 | `/health`、`/api/reverse-geocode` | `reverseGeocode` |
-| `backend/ops-service/` | 3203 | `/health`、`/api/track`、`/api/analytics`、`/api/content/check` | `getAnalytics` / `checkContent` |
-- 全服务：密钥仅环境变量注入、绝不进日志/响应；上游凭据缺失时**不发起外部请求**，一律降级，绝不伪造 real 数据（`REAL_DATA_READY` 硬关）。
-- `backend/README.md` 记录 be-extra 逐项分析（6 项能力判定）、开发清单与 lead 协调事项。
+### C 线 — 自有后端服务（`backend/**`，零依赖 `node:http`）
+| 服务 | 端口 | 关键接口 |
+|---|---|---|
+| `backend/price-service/` | 3101 | `/health`、`/api/quotes`、`/api/compare`、三条 channels 接口 |
+| `backend/merchant-service/` | 3102 | `/health`、`/api/merchants`、`/api/merchants/:id/sources`（商家从五平台取数） |
+| `backend/auth-service/` | 3201 | `/health`、`/api/phone/decrypt`、`/api/phone/bind`、`/api/profile` |
+| `backend/geo-service/` | 3202 | `/health`、`/api/reverse-geocode`（有 key 走 keyed；无 key 走 keyless BigDataCloud） |
+| `backend/ops-service/` | 3203 | `/health`、`/api/track`、`/api/analytics`、`/api/content/check` |
+| `backend/data-service/` | 3204 | `/health`、`/api/binding/{set,get}`、`/api/consent/{set,get}`、`/api/analytics/{append,summary}`（node:sqlite 权威账本） |
+| `backend/consent-service/` | 3205 | `/health`、`/api/{authorize,revoke,expire,state}`（五平台授权 grant/deny 真值） |
+- 凭据仅服务端 env、绝不进日志/响应；上游无凭据时不发起外部请求，一律降级，绝不伪造 real。
+- `backend/SERVICE-OPPORTUNITIES.md` 记录剩余后端机会分析（结论：能力已覆盖，缺的是集成决策）。
 
-## 3. 本地验证（已通过）
-- 8 套回归：test_contract / test_pricing / test_entity / test_services_v13 / test_auth_nav_wiring / test_shim_cloud_parity / test_v14_acceptance / test_v2_contract —— **全 PASS**（8/0）。
-- shim↔cloud 对拍：从 9 组扩到 15 组（含 includeBindings、limit>20 封顶、claimCoupons 幂等、comparePrices 全字段、v2 七接口对拍）——全 PASS。
-- `node --check`：全仓 84/84 PASS。
-- `node cloudfunctions/generate.js` 幂等：生成前后 index.js 哈希一致，DRIFT:NONE。
-- 五后端服务 `/health` 全绿；`tests/test_backend_contract.js` **PASS 10 / FAIL 0 / SKIP 0**（含包络、source 标识、服务端重算、字段集、状态过滤、无凭据不返回 phone/phoneMask、逆地理降级、敏感键剔除）。验证后所有服务进程已清理，端口释放。
+## 3. 已验证事实（截至 2026-12-10 16:00）
+- 全量回归 **10/10 PASS**：test_contract / test_pricing / test_entity / test_services_v13 / test_auth_nav_wiring / test_shim_cloud_parity / test_v14_acceptance / test_v2_contract / test_backend_contract / test_cloud_proxy。
+- shim↔cloud 对拍 15 组全 PASS；`node --check`、`bash -n` 全通过。
+- `node cloudfunctions/generate.js` 重生成 29 云函数，28 入口含新端口映射与新公网 IP，语法零失败。
+- 新服务器 `39.96.117.42`（root，Ubuntu 22.04，Node v22.24.0）已免密部署：七服务 systemd unit 全 active，公网 `/health` 七端口全 200。
+- 端到端实测：五平台比价返回真实五槽报价、keyless 逆地理（北京）返回 `source:'real',provider:'keyless'`、绑定写入读回脱敏（`138****8888`）与 `source:'real'`。
 
 ## 4. 仓库
-- v2.0 改动（本轮 46 个修改 + 11 个新增项）经 lead 精确暂存后提交并推送 `origin/main`。
-- 注：本环境访问 GitHub 曾需本地代理 `http://127.0.0.1:7897`（直连 443 超时、ICMP 通）；若本次推送直连失败可复用该代理。
+- 本轮改动（46 个暂存文件）已提交：`4439943 feat(backend): 新增 data/consent 服务与云上兜底切新服务器`。
+- 推送 `origin/main` 受本机网络限流影响，首次直连超时；见第 6 节待办确认推送状态。
 
-## 5. 云端 / 代码包 / 平台
-- 本轮 v2.0 改动**尚未**部署云函数、**尚未**上传新代码包、**尚未**提交平台审核（见第 6 节待操作）。
-- 历史 v1.4.0 已于前轮完成 22 云函数部署 + 代码包上传；v2.0 需在其基础上增量部署新增云函数（getPhoneNumber / bindPhone / getProfile / channelAuthState / startChannelAuth / reverseGeocode / merchantProxy）。
+## 5. 云上链路口径
+- `cloudfunctions/_shared/runtime.js` 的 `CLOUD_BACKEND_HOST = http://39.96.117.42` 为真实云函数环境的公网兜底；本地/CI 无 SDK 时仍连 `127.0.0.1`，保证离线对拍一致。任何 env 配置始终优先。
+- 分服务 env：`BACKEND_PRICE_URL` / `BACKEND_MERCHANT_URL` / `BACKEND_AUTH_URL` / `BACKEND_GEO_URL` / `BACKEND_OPS_URL` / `BACKEND_DATA_URL` / `BACKEND_CONSENT_URL`（云开发控制台逐函数配置，优先级高于兜底）。
+- 端口：3101/3102/3201/3202/3203/3204/3205 已在云服务器安全组放通（公网 /health 实测可达）。
 
----
-
-## 6. 待 lead / 用户操作（CLI 无法代劳或需凭据）
-### 6.1 真实链路前置（§8.8 未决项，需用户提供）
-1. 自有后端 API 地址、鉴权方式、商家/比价聚合/逆地理编码接口文档（用户承诺提供）——注入后对应适配器由 `degraded` 自动切 `real`，无需改代码。
-2. 微信认证完成进度（`getPhoneNumber` 真机依赖）；认证前手机号登录保持 `auth_required` 降级。
-3. 手机号↔openid 绑定关系的权威存储位置：当前 auth-service 用进程内 `Map` 占位（重启丢失），生产需换云数据库/自有 DB。
-4. 渠道授权回调地址 + 开放平台 token 托管落点（§9.3 归 price-service，§8.8 未列）。
-5. 地图服务厂商与 key、内容安全是否启用。
+## 6. 待 lead / 用户操作
+### 6.1 集成决策（用户已授权 lead 决策，需最终确认）
+1. **手机号解密通道**：微信认证已完成。二选一：A) 云开发 `cloud.openapi.phonenumber.getPhoneNumber` 自动解密（runtime.js 已优先尝试）；B) 自有 auth-service 官方直连（填真实 `WECHAT_APPID`/`WECHAT_APPSECRET` 后调 cgi-bin/token + getuserphonenumber）。两者均未配真实凭据前保持 `auth_required` 降级。
+2. **授权真值接入**：`channelAuthState` 当前读 price-service `/api/channels/state`；可切到 consent-service `/api/state` 作为 grant/deny 权威。
+3. **绑定权威切换**：auth-service 已优先读写 data-service（3204），不可达回退 Map；可直接以 data-service 为权威账本（已为 node:sqlite 持久化）。
+4. **数据库**：新服务器已有 MySQL(127.0.0.1:3306) 与 Redis(docker:6379)；当前 data-service/consent-service 用 node:sqlite 文件库（`/opt/goeat/data/*.db`，已验证）。如需迁 MySQL 需另立改造（超出本轮已验收范围）。
+5. **地图**：无自有 key，keyless 走 BigDataCloud（服务器实测可达）；量大需评估其 usage policy 或换上游（仅改 `GEO_KEYLESS_URL`）。
+6. **内容安全**：无凭据，保持 ops-service 降级放行 `{pass:true,degraded:true,source:'fixture'}`，text 不落日志。
+7. **五平台授权**：由小程序用户登录后选择授权；开放平台 OAuth 回调地址与 token 托管落点（§8.8 未列）仍待定。
 
 ### 6.2 部署与上线
-- 增量部署 v2.0 新增 7 个云函数；`BACKEND_BASE_URL` 指向五个自有后端服务；随后上传新代码包。
+- 确认 commit `4439943` 已推送 origin/main（见第 4 节）。
+- 增量部署 v2.0 新增 7 个云函数（getPhoneNumber / bindPhone / getProfile / channelAuthState / startChannelAuth / reverseGeocode / merchantProxy）及全部受影响函数（runtime.js 已更新，需重新上传）。
 - 真机体验版走查（登录授权、渠道授权、定位、比价、搜索、收藏、分享、降价提醒）后，在微信公众平台提交审核发布正式版。
 
 ## 7. 回滚方案
-- 代码：本轮提交后可用 `git revert <commit>` 生成反向提交；云函数按 `--names` 重新部署上一版。
-- 数据：内存 store 无持久数据；若已开启持久化，回滚前先备份对应云数据库集合。
+- 代码：`git revert 4439943` 生成反向提交；云函数按 `--names` 重新部署上一版。
+- 数据：node:sqlite 文件库备份 `/opt/goeat/data/*.db` 后回滚。
+- 服务器：systemd unit 在 `/etc/systemd/system/goeat-*.service`，`systemctl disable --now goeat-{data,consent}` 可停新服务。
+
+## 8. 凭据与访问（不在仓库内）
+- 新服务器：`root@39.96.117.42`，已安装本机 `~/.ssh/id_ed25519` 公钥实现免密；密码仅用户持有，不入仓库。
+- 旧服务器：`ubuntu@101.42.26.83`（五服务仍 active，未清理；云上兜底已切新服务器）。
