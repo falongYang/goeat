@@ -1799,15 +1799,33 @@ async function getProfile(params = {}) {
 }
 
 /**
- * channelAuthState（§8.5）：读后端授权真值；
- * 不可达时以本地 channelAuthStore 返回 unauthorized/已记录态，state ∈ §8.2，不伪造授权。
+ * channelAuthState（§8.5）：读后端授权真值。
+ * 权威源 = consent-service（3205，node:sqlite 持久化，grant/deny 真值，§9）；
+ * 兼容回退 price-service 内存态（老部署未启用 consent 时）；末级降级本地 channelAuthStore。
+ * 后端标记 degraded 时如实透传（UI 显示降级，绝不冒充 real）；state ∈ §8.2，不伪造授权。
  */
 async function channelAuthState(params = {}) {
   const { openid } = params;
   if (!openid) return { list: ALL_CHANNELS.map((platform) => ({ platform, state: 'unauthorized' })), degraded: true };
-  const res = await backendRequest('GET', `${backendBase('price')}/api/channels/state?openid=${encodeURIComponent(openid)}`);
-  const data = unwrapBackendEnvelope(res);
-  if (data && Array.isArray(data.list)) return { list: data.list };
+
+  // ① 权威真值：consent-service /api/state（SQLite 持久化，source:'real'/degraded 如实返回）
+  const consent = unwrapBackendEnvelope(
+    await backendRequest('GET', `${backendBase('consent')}/api/state?openid=${encodeURIComponent(openid)}`)
+  );
+  if (consent && Array.isArray(consent.list)) {
+    return {
+      list: consent.list,
+      ...(consent.degraded === true ? { degraded: true } : {}),
+    };
+  }
+
+  // ② 兼容回退：price-service 内存授权态（老部署）
+  const price = unwrapBackendEnvelope(
+    await backendRequest('GET', `${backendBase('price')}/api/channels/state?openid=${encodeURIComponent(openid)}`)
+  );
+  if (price && Array.isArray(price.list)) return { list: price.list };
+
+  // ③ 末级降级：本地内存 channelAuthStore（状态已在 §8.2 枚举内，不伪造授权）
   const list = ALL_CHANNELS.map((platform) => {
     const v = channelAuthStore.get(`${openid}|${platform}`);
     const state = (v && v.state) || 'unauthorized';

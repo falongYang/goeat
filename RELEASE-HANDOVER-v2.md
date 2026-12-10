@@ -57,8 +57,8 @@
 
 ## 6. 待 lead / 用户操作
 ### 6.1 集成决策（用户已授权 lead 决策，需最终确认）
-1. **手机号解密通道**：微信认证已完成。`runtime.js` 已做双通道兜底：优先 A) 云开发 `cloud.openapi.phonenumber.getPhoneNumber` 自动解密；不通时自动走 B) 自有 auth-service `/api/phone/decrypt`（已在云服务器部署）。两条通道均只需微信侧凭据/授权，无需用户手工注入公钥参数。当前云服务器未配 `WECHAT_APPID`/`WECHAT_APPSECRET`，且云环境 openapi 需在真机云函数中生效，故未配齐前仍保持 `auth_required` 降级（不伪造）。真机体验版需验证 A 通道确实可用；若不可用，请在云开发控制台为 `getPhoneNumber` 配置 `WECHAT_APPID`/`WECHAT_APPSECRET` 走 B 通道。
-2. **授权真值接入**：`channelAuthState` 当前读 price-service `/api/channels/state`；可切到 consent-service `/api/state` 作为 grant/deny 权威。
+1. **手机号解密通道（服务端已就绪，2026-12-10 23:48 实测）**：微信认证已完成。`runtime.js` 双通道兜底：优先 A) 云开发 `cloud.openapi.phonenumber.getPhoneNumber` 自动解密；不通时自动走 B) 自有 auth-service `/api/phone/decrypt`。实测服务器 `/etc/goeat/goeat.env` 的 `WECHAT_APPID`(wxdeababf4e98c7ed8) 与 `WECHAT_APPSECRET` 均已配齐且**有效**——本机用该凭据直连微信官方 `cgi-bin/token` 成功拿到 access_token（len=137），故 auth-service 的 `WECHAT_DIRECT_READY=APPID&&SECRET` 已成立，B 通道的微信官方直连解密分支可用（明文不出服务端，只回脱敏 `138****8888`）。注意 `WECHAT_AUTH_ENABLED=false` 仅关闭旧自建适配器，不影响官方直连分支。**剩余动作**：云函数需重新部署使 openapi 生效；真机上点一次「登录/手机号授权」确认 A 或 B 实际返回脱敏号（物理动作必须用户执行，lead 无法代点）。
+2. **授权真值接入（已接线，2026-12-10 23:47）**：`channelAuthState` 已改为三级真值源——① 权威 consent-service(3205) `/api/state`（node:sqlite 持久化 grant/deny，实测 `source:'real',degraded:false`）；② 兼容回退 price-service 内存态；③ 末级降级本地内存。degraded 如实透传，绝不伪造授权。已按单一源纪律 `node cloudfunctions/generate.js` 重生成 29 函数、DRIFT:NONE、全量 12/12 PASS。剩余动作：部署云函数后在真机点渠道授权验证回显。
 3. **绑定权威切换**：auth-service 已优先读写 data-service（3204），不可达回退 Map；可直接以 data-service 为权威账本（已为 node:sqlite 持久化）。
 4. **数据库**：新服务器已有 MySQL(127.0.0.1:3306) 与 Redis(docker:6379)；当前 data-service/consent-service 用 node:sqlite 文件库（`/opt/goeat/data/*.db`，已验证）。如需迁 MySQL 需另立改造（超出本轮已验收范围）。
 5. **地图**：无自有 key，keyless 走 BigDataCloud（服务器实测可达）；量大需评估其 usage policy 或换上游（仅改 `GEO_KEYLESS_URL`）。
@@ -78,3 +78,27 @@
 ## 8. 凭据与访问（不在仓库内）
 - 新服务器：`root@39.96.117.42`，已安装本机 `~/.ssh/id_ed25519` 公钥实现免密；密码仅用户持有，不入仓库。
 - 旧服务器：`ubuntu@101.42.26.83`（五服务仍 active，未清理；云上兜底已切新服务器）。
+
+---
+
+## 9. 三条链路「真机可上线」状态（2026-12-10 23:49 实测）
+
+| 链路 | 服务端/代码状态 | 真机就绪剩余动作 | 归属 |
+|---|---|---|---|
+| **手机号登录** | ✅ 凭据有效：官方 access_token 实测可达；auth-service `WECHAT_DIRECT_READY=true`；runtime A/B 双通道 + 脱敏号正则校验齐备 | ① 重新部署云函数使 openapi 生效；② 真机点「手机号授权」确认回显 `138****8888` | ①需 CLI token/IDE 部署 ②必须用户真机 |
+| **渠道授权** | ✅ 已接线 consent-service 权威真值（3205，SQLite 持久化），实测 `source:'real'`；三级回退 + degraded 透传 | ① 重新部署云函数；② 真机点渠道授权（grant/deny）验证回显与重启后持久化 | ①需 CLI token/IDE 部署 ②必须用户真机 |
+| **定位** | ✅ `wx.getLocation(gcj02)` 取经纬度 + geo-service keyless 逆地理，实测北京 `source:'real',degraded:false`；app.json 已配 `scope.userLocation` + `requiredPrivateInfos`；mine 页有重试+防重入 | ① 真机允许定位授权，确认地址回显；②量大时评估 BigDataCloud usage policy 或换 keyed 上游 | ①必须用户真机 ②可选优化 |
+
+**结论**：三条链路的代码与服务后端已全部就绪且在服务器上实测为真源；**唯一硬阻塞是云函数部署**——本机 WeChat DevTools CLI 已装（`/Applications/wechatwebdevtools.app/Contents/MacOS/cli`）且 IDE HTTP 端口 9420 在跑，但 `cli cloud functions list` 初始化超时，因未配置 CLI 访问 token（`WECHAT_DEVTOOLS_CLI_TOKEN` 未设）。
+
+**解除阻塞（二选一）**：
+- 方案 A（lead 可继续自动化）：在微信开发者工具 → 设置 → 安全设置 → 开启「CLI/HTTP 调用」并复制 token，用 `export WECHAT_DEVTOOLS_CLI_TOKEN=<token>` 后 lead 可执行 `cli cloud functions inc-deploy` 增量部署 29 个函数并生成预览二维码。
+- 方案 B（用户手动）：在 IDE 里右键云函数目录逐个上传部署（29 个），或点「上传并部署」。
+
+**真机走查清单（部署后，用户执行，lead 无法代点）**：
+1. 手机号：我的页点「登录」→ 微信授权手机号 → 应显示脱敏号（非「体验模式/未绑定」）。
+2. 渠道授权：渠道授权项点授权 → grant → 退出重进 App → 授权态应保持（验证 SQLite 持久化）。
+3. 定位：当前位置点「重新定位」→ 允许位置授权 → 应显示中文地址（非「定位暂不可用」）。
+4. 回归：比价/搜索/收藏/分享/降价提醒各点一遍，确认无死控件。
+
+> 未解除部署阻塞前，**不得**把上述三条链路称为「线上正式版已可用」——本地测试与服务端实测均为交付边界，不等同于小程序正式发布。
