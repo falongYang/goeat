@@ -24,6 +24,7 @@ const path = require('node:path');
 const { URL } = require('node:url');
 
 const PORT = Number.parseInt(process.env.PORT || '3201', 10) || 3201;
+const HOST = process.env.HOST || '0.0.0.0';
 const WECHAT_AUTH_ENABLED = process.env.WECHAT_AUTH_ENABLED === 'true';
 const PHONE_DECRYPT_URL = process.env.PHONE_DECRYPT_URL || '';
 const PHONE_DECRYPT_KEY = process.env.PHONE_DECRYPT_KEY || '';
@@ -223,9 +224,9 @@ const server = http.createServer((req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => {
+  server.listen(PORT, HOST, () => {
     // 不打印任何凭据；仅提示能力与降级态。
-    process.stdout.write(`[auth-service] listening on :${PORT} decryptReady=${DECRYPT_READY}\n`);
+    process.stdout.write(`[auth-service] listening on ${HOST}:${PORT} decryptReady=${DECRYPT_READY}\n`);
   });
 }
 

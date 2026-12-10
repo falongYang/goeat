@@ -1,0 +1,16 @@
+[Unit]
+Description=goeat geo-service (逆地理编码代理, port __PORT__)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=__WORKDIR__
+EnvironmentFile=/etc/goeat/goeat.env
+ExecStart=/usr/bin/env HOST=0.0.0.0 PORT=__PORT__ node __SERVER__
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

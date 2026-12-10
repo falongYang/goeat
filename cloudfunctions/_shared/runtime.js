@@ -1393,24 +1393,39 @@ function sanitizeAnalyticsParams(input, depth) {
 /**
  * trackEvent（§7.2）：event 必须在白名单内，否则静默 ok；
  * params 含 code/phone/licenseNo/evidence 一律剔除；写 analyticsStore，任何失败静默 ok。
+ * v2.0：增加 ops-service /api/track 代理（POST {event,ts,params}），失败静默 ok 不阻断；
+ * 不回传 openid，后端负责递归敏感字段过滤。
  */
-function trackEvent(params = {}) {
+async function trackEvent(params = {}) {
   const { openid, event, ts } = params;
   if (!ANALYTICS_EVENTS.includes(event)) return { ok: true }; // 非白名单静默丢弃
 
   // P2-3：递归剔除敏感键，禁止 params.meta.code / params.items[0].phone 等嵌套泄漏入库。
   const safeParams = sanitizeAnalyticsParams(params.params);
+  const eventTs = isFiniteNumber(ts) ? ts : Date.now();
 
+  // 既有降级路径：本地 analyticsStore 始终写入，代理失败不影响主流程。
   try {
-    const dkey = `${openid || ''}|${event}|${isFiniteNumber(ts) ? ts : Date.now()}|${Math.random().toString(16).slice(2)}`;
+    const dkey = `${openid || ''}|${event}|${eventTs}|${Math.random().toString(16).slice(2)}`;
     analyticsStore.set(dkey, {
       event,
-      ts: isFiniteNumber(ts) ? ts : Date.now(),
+      ts: eventTs,
       openid: typeof openid === 'string' ? openid : '',
       params: safeParams,
     });
   } catch (_e) {
     /* 埋点失败静默，不落日志、不影响主流程 */
+  }
+
+  // ops-service 代理：静默写入，不抛错、不阻断、不回传 openid。
+  try {
+    await backendRequest('POST', `${backendBase('ops')}/api/track`, {
+      event,
+      ts: eventTs,
+      params: safeParams === undefined ? null : safeParams,
+    });
+  } catch (_e) {
+    /* 遥测失败静默，保持 {ok:true} */
   }
   return { ok: true };
 }
@@ -1418,7 +1433,9 @@ function trackEvent(params = {}) {
 /**
  * checkContent（§7.2）：无 msgSecCheck 凭据一律降级放行 {pass:true,degraded:true}。
  * 预留 cloud.openapi.security.msgSecCheck 调用骨架，默认（MSG_SEC_CHECK_ENABLED !== 'true'）不走；
- * text 绝不落日志、不进任何返回字段。
+ * v2.0：增加 ops-service /api/content/check 代理（POST {text}）；不可达 / 非认证（degraded 包络）
+ * 一律降级放行 {pass:true,degraded:true}，只有后端明确 source==='real' && degraded===false 才采信真实裁决
+ * （risky→pass:false 拦截）。绝不伪造真实放行。text 绝不落日志、不进任何返回字段。
  */
 async function checkContent(params = {}) {
   const text = typeof params.text === 'string' ? params.text : '';
@@ -1443,7 +1460,27 @@ async function checkContent(params = {}) {
       return { pass: true, degraded: true };
     }
   }
-  // 默认路径：无凭据 / 文本为空 / 开关关闭，统一降级放行
+
+  // v2.0 兜底：ops-service 内容安全适配器代理（仅非空文本），失败/非认证一律降级放行。
+  if (text.length > 0) {
+    try {
+      const res = await backendRequest('POST', `${backendBase('ops')}/api/content/check`, { text });
+      const data = unwrapBackendEnvelope(res);
+      if (data && typeof data.pass === 'boolean') {
+        const label = isFiniteNumber(data.label) ? data.label : undefined;
+        const real = data.source === 'real' && data.degraded === false;
+        if (real) {
+          // 真实裁决：risky→pass:false 拦截；否则真实放行，不伪造 degraded。
+          return { pass: data.pass === true, degraded: false, ...(label !== undefined ? { label } : {}) };
+        }
+        // 后端自身降级（无凭据/fixture）→ 一律降级放行，不伪造真实态
+        return { pass: true, degraded: true };
+      }
+    } catch (_e) {
+      /* 代理失败降级放行，不打印 text / 异常内容 */
+    }
+  }
+  // 默认路径：无凭据 / 文本为空 / 开关关闭 / 代理不可达，统一降级放行
   return { pass: true, degraded: true };
 }
 
@@ -1470,47 +1507,87 @@ function getPriceWatchList(params = {}) {
 }
 
 /**
- * getAnalytics（§7.2）：运营只读聚合 analyticsStore，返回 Array<{event,ts,count?}>。
+ * getAnalytics（§7.2）：运营只读聚合，返回 Array<{event,ts,count?}>。
  * 按 event 分组聚合（同事件累计 count，ts 取最近一次）；event 可选过滤，limit 上限 50。
  * 不回传 openid / params 内任何敏感字段，只暴露运营聚合所需最小集合。
+ * v2.0：优先读 ops-service /api/analytics（GET，带 event/limit/offset），不可达 / 空包络读本地
+ * analyticsStore 降级；后端字段 lastTs 归一化为 ts；对外结构恒为 {list,total}。
  */
-function getAnalytics(params = {}) {
+async function getAnalytics(params = {}) {
   const { event } = params;
   const { limit, offset } = normalizePaging(params, 20, 50);
-  const byEvent = new Map();
-  try {
-    for (const value of analyticsStore.values()) {
-      if (!value || !value.event) continue;
-      if (event && typeof event === 'string' && value.event !== event) continue;
-      const prev = byEvent.get(value.event);
-      const ts = isFiniteNumber(value.ts) ? value.ts : 0;
-      if (!prev) {
-        byEvent.set(value.event, { event: value.event, ts, count: 1 });
-      } else {
-        prev.count += 1;
-        if (ts > prev.ts) prev.ts = ts;
+
+  // 归一 + 过滤 + 分页：后端与本地共用，保证对外结构一致（只暴露 event/ts/count）。
+  function shape(items) {
+    const byEvent = new Map();
+    try {
+      for (const value of items) {
+        if (!value || !value.event) continue;
+        if (event && typeof event === 'string' && value.event !== event) continue;
+        const prev = byEvent.get(value.event);
+        const rawTs = isFiniteNumber(value.ts) ? value.ts
+          : (isFiniteNumber(value.lastTs) ? value.lastTs : 0);
+        const count = isFiniteNumber(value.count) ? value.count : 1;
+        if (!prev) {
+          byEvent.set(value.event, { event: value.event, ts: rawTs, count });
+        } else {
+          prev.count += count;
+          if (rawTs > prev.ts) prev.ts = rawTs;
+        }
       }
+    } catch (_e) {
+      return { list: [], total: 0 };
     }
+    const all = Array.from(byEvent.values()).sort((a, b) => b.ts - a.ts);
+    return { list: all.slice(offset, offset + limit), total: all.length };
+  }
+
+  // v2.0：ops-service 代理优先，不可达 / 空包络回本地 analyticsStore。
+  try {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (event && typeof event === 'string') query.set('event', event);
+    const res = await backendRequest('GET', `${backendBase('ops')}/api/analytics?${query}`);
+    const data = unwrapBackendEnvelope(res);
+    if (data && Array.isArray(data.list)) {
+      return shape(data.list);
+    }
+  } catch (_e) {
+    /* 代理失败读本地降级 */
+  }
+
+  // 既有降级路径：读本地 analyticsStore。
+  try {
+    return shape(analyticsStore.values());
   } catch (_e) {
     return { list: [], total: 0 };
   }
-  const all = Array.from(byEvent.values()).sort((a, b) => b.ts - a.ts);
-  return { list: all.slice(offset, offset + limit), total: all.length };
 }
 
 // ---------------------------------------------------------------------------
 // v2.0 A 线新增 handler（CONTRACT §8.5，签名冻结）
 // 设计红线（§8.0）：接口/凭据未就绪一律降级，绝不伪造真实手机号/商家/报价/定位。
-// 后端代理：BACKEND_BASE_URL（默认 http://127.0.0.1:3100）或分服务 env 覆盖；
+// 后端代理：按服务分端口（price 3101 / merchant 3102 / auth 3201 / geo 3202 / ops 3203），
+// 分服务 env（BACKEND_{SERVICE}_URL，如 BACKEND_PRICE_URL）优先、统一 BACKEND_BASE_URL 兜底；
 // 应答包络 {code:0,data}，非 0 或不可达时返回降级态并带 source/degraded 标识。
 // ---------------------------------------------------------------------------
 
-/** 后端服务基址：分服务 env 优先，统一 BACKEND_BASE_URL 兜底。 */
+/** 后端服务默认端口映射（§9：无效单例 3100 已废弃，按服务分端口）。 */
+const BACKEND_SERVICE_PORT = {
+  price: 3101,
+  merchant: 3102,
+  auth: 3201,
+  geo: 3202,
+  ops: 3203,
+};
+
+/** 后端服务基址：分服务 env 优先，统一 BACKEND_BASE_URL 兜底，最后按服务分端口。 */
 function backendBase(service) {
   const specific = process.env[`BACKEND_${String(service || '').toUpperCase()}_URL`];
   if (typeof specific === 'string' && specific.length > 0) return specific.replace(/\/+$/, '');
   const base = process.env.BACKEND_BASE_URL;
-  return (typeof base === 'string' && base.length > 0 ? base : 'http://127.0.0.1:3100').replace(/\/+$/, '');
+  if (typeof base === 'string' && base.length > 0) return base.replace(/\/+$/, '');
+  const port = BACKEND_SERVICE_PORT[String(service || '')] || 3100;
+  return `http://127.0.0.1:${port}`;
 }
 
 /** 零依赖 HTTP(S) JSON 请求；任何异常/非 2xx/超时一律 resolve(null)，绝不抛错阻断业务。 */

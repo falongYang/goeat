@@ -22,6 +22,7 @@ const http = require('node:http');
 const { URL } = require('node:url');
 
 const PORT = Number.parseInt(process.env.PORT || '3203', 10) || 3203;
+const HOST = process.env.HOST || '0.0.0.0';
 const CONTENT_CHECK_URL = process.env.CONTENT_CHECK_URL || '';
 const CONTENT_CHECK_KEY = process.env.CONTENT_CHECK_KEY || '';
 const CHECK_READY = CONTENT_CHECK_URL.length > 0 && CONTENT_CHECK_KEY.length > 0;
@@ -180,8 +181,8 @@ const server = http.createServer((req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => {
-    process.stdout.write(`[ops-service] listening on :${PORT} contentCheckReady=${CHECK_READY}\n`);
+  server.listen(PORT, HOST, () => {
+    process.stdout.write(`[ops-service] listening on ${HOST}:${PORT} contentCheckReady=${CHECK_READY}\n`);
   });
 }
 

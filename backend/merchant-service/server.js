@@ -15,7 +15,7 @@ const ent = require('./entity');
 const price = require('./price-client');
 
 const PORT = Number(process.env.PORT) || 3102;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 const MAX_BODY = 256 * 1024;
 
 // ---------------------------------------------------------------------------

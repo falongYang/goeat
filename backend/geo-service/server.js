@@ -19,6 +19,7 @@ const http = require('node:http');
 const { URL } = require('node:url');
 
 const PORT = Number.parseInt(process.env.PORT || '3202', 10) || 3202;
+const HOST = process.env.HOST || '0.0.0.0';
 const MAP_SERVICE_KEY = process.env.MAP_SERVICE_KEY || '';
 const MAP_SERVICE_URL = process.env.MAP_SERVICE_URL || '';
 
@@ -117,8 +118,8 @@ const server = http.createServer((req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => {
-    process.stdout.write(`[geo-service] listening on :${PORT} geoReady=${GEO_READY}\n`);
+  server.listen(PORT, HOST, () => {
+    process.stdout.write(`[geo-service] listening on ${HOST}:${PORT} geoReady=${GEO_READY}\n`);
   });
 }
 

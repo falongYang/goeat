@@ -21,6 +21,8 @@ const channels = require('./channels');
 const PORT = Number.isFinite(Number(process.env.PORT)) && Number(process.env.PORT) > 0
   ? Number(process.env.PORT)
   : C.DEFAULT_PORT;
+// 监听地址默认 0.0.0.0，供云服务器上经公网 IP:端口代理访问；可用 HOST 环境变量覆盖。
+const HOST = process.env.HOST || '0.0.0.0';
 
 function ok(res, data, status = 200) {
   const body = JSON.stringify({ code: 0, data });
@@ -163,9 +165,9 @@ const server = http.createServer((req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => {
-    // 日志只打印端口与 service，绝不打印任何凭据
-    console.log(`[price-service] listening on http://127.0.0.1:${PORT} (service=price, source=fixture until real credentials+API ready)`);
+  server.listen(PORT, HOST, () => {
+    // 日志只打印实际监听地址与 service，绝不打印任何凭据
+    console.log(`[price-service] listening on http://${HOST}:${PORT} (service=price, source=fixture until real credentials+API ready)`);
   });
 }
 
