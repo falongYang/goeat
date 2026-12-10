@@ -26,8 +26,8 @@
               open-type="getPhoneNumber" bindgetphonenumber="onGetPhone">去绑定</button>
       <text wx:else class="bound-tag">已绑定</text>
     </view>
-    <!-- 临时绑定诊断（仅字段结构，无凭证 value；确诊后移除） -->
-    <view wx:if="{{phoneDiag}}" class="phone-diag">{{phoneDiag}}</view>
+    <!-- 手机号授权降级提示：可解释、可执行，绝不暴露技术细节或伪造成功态 -->
+    <view wx:if="{{phoneHint}}" class="phone-hint">{{phoneHint}}</view>
   </view>
 
   <!-- v1.3 §6.3 未登录引导态（空态提示 + 授权引导） -->

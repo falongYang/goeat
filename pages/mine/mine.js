@@ -58,7 +58,7 @@ function maskOpenid(id) {
   return s.slice(0, 6) + '****' + s.slice(-4);
 }
 
-/** 临时诊断摘要：只暴露字段结构与 errMsg，绝不回显凭证 value（code/encryptedData/iv）。确诊后移除。 */
+/** 诊断摘要：只保留字段结构与 errMsg、code 长度，绝不回显凭证 value（code/encryptedData/iv）。仅进 console。 */
 function diagDetail(detail) {
   if (!detail) return 'detail=undefined';
   var keys = Object.keys(detail);
@@ -68,6 +68,23 @@ function diagDetail(detail) {
   if (typeof detail.code === 'string') parts.push('code.len=' + detail.code.length);
   else parts.push('code=' + (detail.code == null ? 'null' : typeof detail.code));
   return parts.join(' | ');
+}
+
+/**
+ * 把 getPhoneNumber 回调归类成用户可读的降级提示；绝不暴露技术细节或伪造成功态。
+ * no permission = 平台/账号层拒绝（模拟器能力限制、主体不符或未开通「获取手机号」），
+ * 不是用户取消，也不是代码 bug。返回 '' 表示无需提示（用户取消/调用成功）。
+ */
+function phoneHintFromDetail(detail) {
+  if (!detail) return '未获取到授权结果，请重试';
+  var err = typeof detail.errMsg === 'string' ? detail.errMsg : '';
+  if (err.indexOf('deny') >= 0) return ''; // 用户主动取消，由 toast 统一提示
+  if (err.indexOf('no permission') >= 0 || err.indexOf('has no permission') >= 0) {
+    return '当前环境无法使用手机号授权，请用微信真机打开；若仍失败，请联系管理员开通「获取手机号」能力';
+  }
+  if (err) return '手机号授权暂不可用，请稍后重试';
+  if (!detail.code && !detail.encryptedData) return '未获取到手机号凭证，请重试';
+  return '';
 }
 
 /** 同步自动领券开关到 globalData 与本地存储（键 goeat_auto_claim）。 */
@@ -91,7 +108,7 @@ Page({
     // 认证完成后初始必须为 'none'：若初始为 auth_required，按钮 disabled 会造成永远无法授权的死锁。
     phoneState: 'none',
     phoneMask: '',
-    phoneDiag: '',
+    phoneHint: '',
     // A线 §8.2 渠道授权状态（服务端驱动，默认降级）
     channels: [],
     channelsState: 'loading', // loading | ready | degraded
@@ -158,21 +175,23 @@ Page({
   onGetPhone: function (e) {
     const self = this;
     const detail = e && e.detail;
-    // 临时诊断：字段结构写到界面（console 不落盘），绝不回显凭证 value。确诊后移除。
-    this.setData({ phoneDiag: diagDetail(detail) });
-    console.log('[goeat][getPhone] detail =', JSON.stringify(detail));
+    // 完整诊断只进 console（不落盘、不回显给 UI）；界面只显示归类后的友好提示。
+    console.log('[goeat][getPhone] diag =', diagDetail(detail));
+    const hint = phoneHintFromDetail(detail);
     if (!detail || (detail.errMsg && detail.errMsg.indexOf('deny') >= 0)) {
-      // 用户主动取消授权：回到可重试态，不锁死按钮。
-      this.setData({ phoneState: 'none', phoneMask: '' });
+      // 用户主动取消授权：回到可重试态，清掉旧提示，不锁死按钮。
+      this.setData({ phoneState: 'none', phoneMask: '', phoneHint: '' });
       toast('已取消授权，可重试');
       return;
     }
     const code = detail.code || detail.encryptedData || '';
     if (!code) {
-      this.setData({ phoneState: 'none', phoneMask: '' });
-      toast('未获取到手机号凭证，请重试');
+      // 平台/账号层拒绝（如 no permission）或凭证缺失：降级为可解释提示，保持可重试。
+      this.setData({ phoneState: 'none', phoneMask: '', phoneHint: hint || '未获取到手机号凭证，请重试' });
       return;
     }
+    // 已拿到凭证：清掉旧的降级提示再走绑定。
+    this.setData({ phoneHint: '' });
     const a = authSvc();
     if (!a) {
       // auth.getPhone 未落地：保持可重试态，绝不生成假手机号。

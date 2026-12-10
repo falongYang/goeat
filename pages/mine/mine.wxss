@@ -25,7 +25,7 @@
 .auth-btn { background: var(--primary); color: var(--card); border-radius: 44rpx; font-size: var(--text-sm); min-height: 88rpx; line-height: 88rpx; padding: 0 28rpx; margin: 0; }
 .auth-btn::after { border: none; }
 .bound-tag { color: var(--color-save); font-size: var(--text-sm); }
-.phone-diag { margin-top: 8rpx; padding: 12rpx 16rpx; background: var(--line); color: var(--ink-2); font-size: 20rpx; line-height: 1.5; word-break: break-all; border-radius: 8rpx; }
+.phone-hint { margin-top: 12rpx; padding: 16rpx 18rpx; background: rgba(230, 81, 39, 0.08); color: var(--primary); font-size: 24rpx; line-height: 1.6; border-radius: 10rpx; border-left: 6rpx solid var(--primary); }
 .channel-card, .location-card { margin-bottom: 20rpx; }
 .channel-row { display: flex; align-items: center; gap: 16rpx; min-height: 88rpx; border-bottom: 1rpx solid var(--line); }
 .channel-row:last-child { border-bottom: none; }
