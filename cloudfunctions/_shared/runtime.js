@@ -1566,7 +1566,7 @@ async function getAnalytics(params = {}) {
 // ---------------------------------------------------------------------------
 // v2.0 A 线新增 handler（CONTRACT §8.5，签名冻结）
 // 设计红线（§8.0）：接口/凭据未就绪一律降级，绝不伪造真实手机号/商家/报价/定位。
-// 后端代理：按服务分端口（price 3101 / merchant 3102 / auth 3201 / geo 3202 / ops 3203），
+// 后端代理：按服务分端口（price 3101 / merchant 3102 / auth 3201 / geo 3202 / ops 3203 / data 3204 / consent 3205），
 // 分服务 env（BACKEND_{SERVICE}_URL，如 BACKEND_PRICE_URL）优先、统一 BACKEND_BASE_URL 兜底；
 // 应答包络 {code:0,data}，非 0 或不可达时返回降级态并带 source/degraded 标识。
 // ---------------------------------------------------------------------------
@@ -1578,15 +1578,25 @@ const BACKEND_SERVICE_PORT = {
   auth: 3201,
   geo: 3202,
   ops: 3203,
+  data: 3204,
+  consent: 3205,
 };
 
-/** 后端服务基址：分服务 env 优先，统一 BACKEND_BASE_URL 兜底，最后按服务分端口。 */
+/**
+ * 后端服务基址：分服务 env 优先，统一 BACKEND_BASE_URL 兜底，最后按服务分端口。
+ * v2.0 云上兜底：真实云开发环境（有 wx-server-sdk 且拿到 WXContext）默认直连
+ * 已部署的公网后端（CLOUD_BACKEND_HOST，见下方常量），免去逐函数手配 env；本地/CI 无 SDK 时仍连 127.0.0.1，
+ * 保证离线对拍门禁与 shim 结构一致。任何 env 配置始终优先于此兜底。
+ */
+const CLOUD_BACKEND_HOST = 'http://39.96.117.42';
 function backendBase(service) {
   const specific = process.env[`BACKEND_${String(service || '').toUpperCase()}_URL`];
   if (typeof specific === 'string' && specific.length > 0) return specific.replace(/\/+$/, '');
   const base = process.env.BACKEND_BASE_URL;
   if (typeof base === 'string' && base.length > 0) return base.replace(/\/+$/, '');
   const port = BACKEND_SERVICE_PORT[String(service || '')] || 3100;
+  // 真实云函数环境：默认公网后端；本地/CI：维持 127.0.0.1（离线可测、对拍一致）。
+  if (cloud) return `${CLOUD_BACKEND_HOST}:${port}`;
   return `http://127.0.0.1:${port}`;
 }
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=goeat data-service (SQLite 绑定/授权/埋点存储, port __PORT__, 需 Node>=22 启用 node:sqlite)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=__WORKDIR__
+EnvironmentFile=/etc/goeat/goeat.env
+ExecStart=/usr/bin/env HOST=0.0.0.0 PORT=__PORT__ GOEAT_DB_PATH=/opt/goeat/data/goeat.db node __SERVER__
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

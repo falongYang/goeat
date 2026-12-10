@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# goeat v2.0 五服务 systemd 一键部署脚本（零依赖，幂等可重复执行）
+# goeat v2.0 七服务 systemd 一键部署脚本（零依赖，幂等可重复执行）
 #
 # 用法：sudo bash deploy.sh
 # 写域：仅安装/更新 systemd unit 与 /etc/goeat/goeat.env，并把 backend/ 与 data/fixtures
@@ -20,7 +20,9 @@ ENV_FILE="${ENV_DIR}/goeat.env"
 UNIT_DIR="${GOEAT_UNIT_DIR:-/etc/systemd/system}"
 UNIT_SRC_DIR="${SCRIPT_DIR}/units"
 
-SERVICES="price merchant auth geo ops"
+# 顺序有意义：data(3204)/consent(3205) 为权威账本，排在 auth 之前启动，
+# 让 auth 的 DATA_SERVICE_URL 首启即可连上权威绑定账本（不可达时 auth 仍回退 Map）。
+SERVICES="data consent price merchant auth geo ops"
 
 log() { printf '[goeat-deploy] %s\n' "$*"; }
 die() { printf '[goeat-deploy] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -72,6 +74,8 @@ port_for() {
     auth)     read_env PORT_AUTH 3201 ;;
     geo)      read_env PORT_GEO 3202 ;;
     ops)      read_env PORT_OPS 3203 ;;
+    data)     read_env PORT_DATA 3204 ;;
+    consent)  read_env PORT_CONSENT 3205 ;;
     *)        die "未知服务: $1" ;;
   esac
 }
@@ -129,7 +133,7 @@ for svc in $SERVICES; do
   systemctl enable --now "goeat-${svc}.service"
   systemctl restart "goeat-${svc}.service"
 done
-log "五服务已 enable --now 并 restart"
+log "七服务已 enable --now 并 restart"
 
 # ---- 打印状态与健康检查 ----------------------------------------------------
 echo
