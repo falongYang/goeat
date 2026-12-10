@@ -87,4 +87,9 @@ BACKEND_OPS_URL        = http://<云服务器公网IP>:3203
    - ✅ `sudo bash /opt/goeat/backend/deploy/deploy.sh` 执行成功：5 个 systemd unit（goeat-price/merchant/auth/geo/ops）安装并 `enable --now`，全部 `active`；`/etc/goeat/goeat.env`（600）首次生成；本机 `/health` 五服务全 `code:0`。
    - ✅ 服务绑定与本机防火墙排除：`ss` 确认五端口均 `0.0.0.0:LISTEN`；内网 IP `10.2.0.9:3101/health` 正常返回；ufw inactive，iptables 自定义链仅封禁 22 端口恶意 IP、不拦业务端口。
    - 🔶 公网验证阻塞：本机与服务器自身 `curl http://101.42.26.83:{3101,3102,3201,3202,3203}/health` 全部超时，而 22 端口可达——定位为腾讯云安全组未在控制台放行这 5 个业务端口（云服务器元数据确认腾讯云 `ins-3uf4fwox`；服务器未装 tccli、无 API 凭据，无法用 API 放行）。需用户在腾讯云控制台为实例安全组添加入站规则放行 TCP 3101/3102/3201/3202/3203（建议仅放云函数出口 IP 段），放行后重跑公网 /health 与云函数代理出网验证。
-7. 全量测试回归 + 精确暂存提交推送。⏳ 待公网放行与云函数环境变量配置后执行。
+7. 全量测试回归 + 精确暂存提交推送。✅ 2026-12-10 实测：generate 连跑 DRIFT:NONE（hash fd515c3e…）；云函数 `node --check` 30 文件 0 失败；测试套件 9/9 PASS（v14_acceptance / shim_cloud_parity / contract / v2_contract / auth_nav_wiring / entity / pricing / services_v13 / cloud_proxy）；提交 `ffc5a51` 已精确暂存并推送到 `origin/main`（初始推送因本地 DNS 把 github.com 劫持到 57.155.223.240 失败，改用临时本地 CONNECT 代理指向 140.82.114.4 成功，代理已清理、未改系统文件）。复验服务器五服务仍全部 active、`/health` 全 code:0、无 failed unit。
+8. 用户侧待办（交接清单，属云控制台/凭据边界，非代码可代办）：
+   - 🔴 腾讯云安全组放行 TCP 3101/3102/3201/3202/3203（当前公网全超时，22 可达；放行后我可立即复验公网 /health 与云函数代理）。
+   - 🟡 微信云开发控制台为相关云函数注入 `BACKEND_PRICE_URL=http://101.42.26.83:3101`、`BACKEND_MERCHANT_URL=…:3102`、`BACKEND_AUTH_URL=…:3201`、`BACKEND_GEO_URL=…:3202`、`BACKEND_OPS_URL=…:3203`（无 cloudbase CLI，须手工）。
+   - 🟡 决策手机号解密路径（云 openapi 自动解密 A / 自有 PHONE_DECRYPT_URL+KEY B）与 openid↔phone 权威存储位置。
+   - 🟡 提供五平台数据授权、地图 key、内容安全凭据、建云 DB 集合——详见 §4 瓶颈表；缺项对应功能保持降级，不伪造真实数据。
