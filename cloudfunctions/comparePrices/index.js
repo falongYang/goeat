@@ -25,6 +25,8 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const http = require('node:http');
+const https = require('node:https');
 
 // ---------------------------------------------------------------------------
 // 可选微信云开发 SDK：本地/CI 无该包时降级为纯内存 mock，保证 node 直接可测
@@ -102,6 +104,37 @@ function safeDocId(key) {
   }
 }
 
+/**
+ * Set/Map 显式编解码（P1-1）：云数据库 JSON 序列化会把 Set/Map 写成 {}，
+ * 回填后 .has/.size/.keys 语义丢失会导致收藏损坏/500。写穿时打类型标记转数组，
+ * hydrate 读回时重建，内存态仍保留原生 Set/Map，行为与改造前一致。
+ */
+function encodeStoreValue(value) {
+  if (value instanceof Set) return { __goeatType: 'Set', values: Array.from(value) };
+  if (value instanceof Map) return { __goeatType: 'Map', entries: Array.from(value.entries()) };
+  return value;
+}
+function decodeStoreValue(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (value.__goeatType === 'Set' && Array.isArray(value.values)) return new Set(value.values);
+    if (value.__goeatType === 'Map' && Array.isArray(value.entries)) {
+      const m = new Map();
+      for (const pair of value.entries) {
+        if (Array.isArray(pair) && pair.length >= 2) m.set(pair[0], pair[1]);
+      }
+      return m;
+    }
+  }
+  return value;
+}
+/** 兜底归一：陈旧/异常收藏值（含云回填的 {} 或数组）一律转成 Set，杜绝无 .has/.size。 */
+function asSet(value) {
+  if (value instanceof Set) return value;
+  const s = new Set();
+  if (Array.isArray(value)) for (const v of value) s.add(v);
+  return s;
+}
+
 /** 内存 store：完全等价于改造前的 Map 语义，复用 globalThis 同名 Map 保持同进程共享。 */
 function createMemoryStore(namespace) {
   const map = (_state[namespace] = _state[namespace] || new Map());
@@ -163,7 +196,7 @@ function createCloudStore(namespace, memory) {
           ? collection.doc(docId).remove()
           : collection.where({ _key: String(key) }).remove();
       } else {
-        const payload = { _key: String(key), value };
+        const payload = { _key: String(key), value: encodeStoreValue(value) };
         p = typeof collection.doc === 'function'
           ? collection.doc(docId).set({ data: payload })
           : collection.add({ data: payload });
@@ -193,7 +226,7 @@ function createCloudStore(namespace, memory) {
       const docs = res && Array.isArray(res.data) ? res.data : [];
       for (const d of docs) {
         if (d && typeof d._key === 'string') {
-          memory.set(d._key, d.value);
+          memory.set(d._key, decodeStoreValue(d.value));
           hydrated += 1;
         }
       }
@@ -226,7 +259,50 @@ const entityStore = createStore('entityStore'); // entityId -> Merchant 主体�
 const claimRequestStore = createStore('claimRequestStore'); // entityId -> 认领申请（凭证已摘要）
 const mergeDecisionStore = createStore('mergeDecisionStore'); // pairId -> 人工裁决结果（审计留痕）
 const analyticsStore = createStore('analyticsStore'); // 埋点记录 id -> {event,ts,params,openid}（§7.7）
+const phoneStore = createStore('phoneStore'); // openid -> {phoneMask,countryCode,ts}（§8.1 手机号绑定真值）
+const channelAuthStore = createStore('channelAuthStore'); // openid|platform -> {state,authorizedAt}（§8.2 渠道授权真值）
+const consentStore = createStore('consentStore'); // openid -> {locationConsent:boolean,ts}（§8.1/§8.3 用户授权真值）
 const splitAuditStore = (_state.splitAuditStore = _state.splitAuditStore || []); // 拆分审计
+
+/**
+ * 云冷启动 hydrate 批量入口（P2-6）：generate.js 入口模板对有状态函数先 await 所需 store，
+ * 幂等（重复调用只回填一次，skip 标记），任何失败静默降级内存，绝不阻断业务。
+ * 仅当云写穿后端开启时才真正读回集合；内存后端直接返回 hydrated:0。
+ */
+const _hydratedNamespaces = new Set();
+async function hydrateStores(names) {
+  const out = { hydrated: 0, namespaces: [] };
+  for (const name of Array.isArray(names) ? names : []) {
+    if (_hydratedNamespaces.has(name)) continue;
+    try {
+      // 从模块作用域按名字取 store（避免暴露 storeRegistry 常量表）
+      let store = null;
+      switch (name) {
+        case 'priceCache': store = priceCache; break;
+        case 'claimStore': store = claimStore; break;
+        case 'watchStore': store = watchStore; break;
+        case 'historyStore': store = historyStore; break;
+        case 'favoriteStore': store = favoriteStore; break;
+        case 'entityStore': store = entityStore; break;
+        case 'claimRequestStore': store = claimRequestStore; break;
+        case 'mergeDecisionStore': store = mergeDecisionStore; break;
+        case 'analyticsStore': store = analyticsStore; break;
+        case 'phoneStore': store = phoneStore; break;
+        case 'channelAuthStore': store = channelAuthStore; break;
+        case 'consentStore': store = consentStore; break;
+        default: break;
+      }
+      if (!store || typeof store.hydrate !== 'function') continue;
+      const r = await store.hydrate();
+      _hydratedNamespaces.add(name);
+      out.namespaces.push(name);
+      out.hydrated += (r && Number.isInteger(r.hydrated)) ? r.hydrated : 0;
+    } catch (_e) {
+      /* 单个 store hydrate 失败静默，不影响其余 store 与业务 */
+    }
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // 基础工具
@@ -707,10 +783,13 @@ function recordHistory(params = {}) {
   if (!openid || !merchantId) return { ok: false };
   const now = Date.now();
   const list = historyStore.get(openid) || [];
-  const key = `${merchantId}|${time || ''}`;
+  // P2-5：先确定最终写入的 time，再据此构造幂等键，避免省略 time 时
+  // 键用 merchantId| 而写入生成 ISO 串导致重复写。
+  const finalTime = time || new Date(now).toISOString();
+  const key = `${merchantId}|${finalTime}`;
   const idx = list.findIndex((h) => `${h.merchantId}|${h.time || ''}` === key);
   if (idx === -1) {
-    list.push({ merchantId, scene, time: time || new Date(now).toISOString(), ts: now });
+    list.push({ merchantId, scene, time: finalTime, ts: now });
   }
   const cutoff = now - HISTORY_TTL_MS;
   const kept = list.filter((h) => !isFiniteNumber(h.ts) || h.ts >= cutoff);
@@ -726,8 +805,8 @@ function getRecommend(params = {}) {
   const { openid } = params;
 
   if (openid) {
-    const favs = favoriteStore.get(openid);
-    if (favs && favs.size > 0) {
+    const favs = asSet(favoriteStore.get(openid));
+    if (favs.size > 0) {
       const merchants = loadFixture('merchants.json').data.list || [];
       const favCats = merchants.filter((m) => favs.has(m.id)).map((m) => m.category);
       categories = categories.map((c, i) => {
@@ -745,13 +824,11 @@ function getRecommend(params = {}) {
 function toggleFavorite(params = {}) {
   const { openid, merchantId } = params;
   if (!openid || !merchantId) return { favorited: false };
-  let favs = favoriteStore.get(openid);
-  if (!favs) {
-    favs = new Set();
-    favoriteStore.set(openid, favs);
-  }
+  // 先归一为原生 Set（兼容云回填的 {} / 数组），再 write-through，序列化由 store 层负责。
+  const favs = asSet(favoriteStore.get(openid));
   if (favs.has(merchantId)) favs.delete(merchantId);
   else favs.add(merchantId);
+  favoriteStore.set(openid, favs);
   return { favorited: favs.has(merchantId) };
 }
 
@@ -934,21 +1011,32 @@ function getOrBuildEntity(entityId) {
   return entity;
 }
 
+/**
+ * 主体归属守卫（P1-2 / P2-4，lead §8.7 裁决口径）：
+ * 仅 claimState ∈ {pending_review, claimed} 且 owner 一致可操作；
+ * unclaimed / suspended 一律拒绝；owner 缺失视为不可确认归属，拒绝。
+ * owner 取 entity.ownerOpenid || claimRequestStore.get(entityId).openid，与调用方一致。
+ */
+function assertEntityOwner(entityId, openid) {
+  const entity = entityStore.get(entityId);
+  if (!entity) throw new BizError(404, 'entity not found');
+  if (entity.claimState !== 'pending_review' && entity.claimState !== 'claimed') {
+    throw new BizError(403, 'entity not claimable in current state');
+  }
+  const claimReq = claimRequestStore.get(entityId);
+  const owner = entity.ownerOpenid || (claimReq && claimReq.openid);
+  if (!owner || owner !== openid) throw new BizError(403, 'not entity owner');
+  return entity;
+}
+
 /** upsertMerchantProfile：新建主体 or 更新已认领主体；未认领主体不可改，且只有归属人可改。 */
 function upsertMerchantProfile(params = {}) {
   const { openid, entityId } = params;
   if (!openid) throw new BizError(401, 'openid required');
 
   if (entityId) {
-    const entity = getOrBuildEntity(entityId);
-    if (!entity) throw new BizError(404, 'entity not found');
-    if (entity.claimState !== 'claimed') {
-      throw new BizError(403, 'only claimed entity can be updated');
-    }
-    // 归属校验：认领/审核后绑定的 ownerOpenid 必须与调用方一致，禁止他人改资料。
-    const claimReq = claimRequestStore.get(entityId);
-    const owner = entity.ownerOpenid || (claimReq && claimReq.openid);
-    if (owner && owner !== openid) throw new BizError(403, 'not entity owner');
+    // P2-4：放宽为 pending_review/claimed + owner 一致；owner 缺失/不符拒绝，杜绝越权改资料。
+    const entity = assertEntityOwner(entityId, openid);
     const updated = {
       ...entity,
       ...pickProfile(params),
@@ -1044,13 +1132,10 @@ function bindPlatformEntry(params = {}) {
   if (!ALL_CHANNELS.includes(platform)) throw new BizError(400, 'unsupported platform');
   if (!isAllowedPlatformUrl(url)) throw new BizError(400, 'url not in whitelist');
 
-  const entity = getOrBuildEntity(entityId);
-  if (!entity) throw new BizError(404, 'entity not found');
-  // 归属校验：仅主体归属人（或审核通过已认领实体的 owner）可绑定/替换平台入口，
-  // 禁止任意 openid 给他人主体挂深链，且不为不存在的 entityId 凭空建主体。
-  const claimReq = claimRequestStore.get(entityId);
-  const owner = entity.ownerOpenid || (claimReq && claimReq.openid);
-  if (owner && owner !== openid) throw new BizError(403, 'not entity owner');
+  // P1-2：禁止 getOrBuildEntity 自动建主体；仅 pending_review/claimed + owner 一致可绑定，
+  // 无主/未认领/冻结主体一律 403，杜绝任意 openid 凭空建主体挂深链。
+  assertEntityOwner(entityId, openid);
+  const entity = entityStore.get(entityId);
   const binding = {
     platform,
     url,
@@ -1292,6 +1377,25 @@ const ANALYTICS_EVENTS = [
 const ANALYTICS_SENSITIVE_KEYS = ['code', 'phone', 'licenseNo', 'evidence'];
 
 /**
+ * P2-3：递归 sanitation —— 白名单事件参数中所有层级（含数组内对象）的
+ * code/phone/licenseNo/evidence 键一律剔除，防止嵌套 meta.code 泄漏入库。
+ * 敏感键匹配大小写不敏感；非 plain object 的数组逐项处理，标量原样保留。
+ */
+function sanitizeAnalyticsParams(input, depth) {
+  const d = depth || 0;
+  if (d > 12) return undefined;
+  if (input === null || typeof input !== 'object') return input; // 标量原样保留
+  if (Array.isArray(input)) return input.map((v) => sanitizeAnalyticsParams(v, d + 1));
+  const out = {};
+  for (const k of Object.keys(input)) {
+    if (ANALYTICS_SENSITIVE_KEYS.some((s) => s.toLowerCase() === k.toLowerCase())) continue;
+    const cleaned = sanitizeAnalyticsParams(input[k], d + 1);
+    if (cleaned !== undefined) out[k] = cleaned;
+  }
+  return out;
+}
+
+/**
  * trackEvent（§7.2）：event 必须在白名单内，否则静默 ok；
  * params 含 code/phone/licenseNo/evidence 一律剔除；写 analyticsStore，任何失败静默 ok。
  */
@@ -1299,14 +1403,8 @@ function trackEvent(params = {}) {
   const { openid, event, ts } = params;
   if (!ANALYTICS_EVENTS.includes(event)) return { ok: true }; // 非白名单静默丢弃
 
-  let safeParams = null;
-  if (params.params && typeof params.params === 'object' && !Array.isArray(params.params)) {
-    safeParams = {};
-    for (const k of Object.keys(params.params)) {
-      if (ANALYTICS_SENSITIVE_KEYS.includes(k)) continue;
-      safeParams[k] = params.params[k];
-    }
-  }
+  // P2-3：递归剔除敏感键，禁止 params.meta.code / params.items[0].phone 等嵌套泄漏入库。
+  const safeParams = sanitizeAnalyticsParams(params.params);
 
   try {
     const dkey = `${openid || ''}|${event}|${isFiniteNumber(ts) ? ts : Date.now()}|${Math.random().toString(16).slice(2)}`;
@@ -1339,9 +1437,12 @@ async function checkContent(params = {}) {
       const result = res && (res.result || res.data || res);
       const label = result && isFiniteNumber(result.label) ? result.label : undefined;
       const suggest = result && (result.suggest || (Array.isArray(result.label) ? result.label[0] : undefined));
-      const pass = suggest === undefined ? true : (suggest === 'pass' || suggest === 0);
-      return pass ? { pass: true, degraded: false, ...(label !== undefined ? { label } : {}) }
-        : { pass: false, degraded: false, ...(label !== undefined ? { label } : {}) };
+      // P3-7：suggest==='review' 视同降级放行，仅 risky/非白名单值拦截。
+      if (suggest === undefined || suggest === 'pass' || suggest === 0 || suggest === 'review') {
+        const degraded = suggest === 'review';
+        return { pass: true, degraded, ...(label !== undefined ? { label } : {}) };
+      }
+      return { pass: false, degraded: false, ...(label !== undefined ? { label } : {}) };
     } catch (_e) {
       // 审核服务失败一律降级放行，不打印 text / 异常内容
       return { pass: true, degraded: true };
@@ -1402,10 +1503,304 @@ function getAnalytics(params = {}) {
   return { list: all.slice(offset, offset + limit), total: all.length };
 }
 
+// ---------------------------------------------------------------------------
+// v2.0 A 线新增 handler（CONTRACT §8.5，签名冻结）
+// 设计红线（§8.0）：接口/凭据未就绪一律降级，绝不伪造真实手机号/商家/报价/定位。
+// 后端代理：BACKEND_BASE_URL（默认 http://127.0.0.1:3100）或分服务 env 覆盖；
+// 应答包络 {code:0,data}，非 0 或不可达时返回降级态并带 source/degraded 标识。
+// ---------------------------------------------------------------------------
+
+/** 后端服务基址：分服务 env 优先，统一 BACKEND_BASE_URL 兜底。 */
+function backendBase(service) {
+  const specific = process.env[`BACKEND_${String(service || '').toUpperCase()}_URL`];
+  if (typeof specific === 'string' && specific.length > 0) return specific.replace(/\/+$/, '');
+  const base = process.env.BACKEND_BASE_URL;
+  return (typeof base === 'string' && base.length > 0 ? base : 'http://127.0.0.1:3100').replace(/\/+$/, '');
+}
+
+/** 零依赖 HTTP(S) JSON 请求；任何异常/非 2xx/超时一律 resolve(null)，绝不抛错阻断业务。 */
+function backendRequest(method, url, body, timeoutMs) {
+  return new Promise((resolve) => {
+    let target;
+    try {
+      target = new URL(url);
+    } catch (_e) {
+      resolve(null);
+      return;
+    }
+    const lib = target.protocol === 'https:' ? https : http;
+    const payload = body === undefined || body === null ? null : JSON.stringify(body);
+    const req = lib.request(target, {
+      method: String(method || 'GET').toUpperCase(),
+      headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {},
+      timeout: isFiniteNumber(timeoutMs) ? timeoutMs : 1200,
+    }, (res) => {
+      const status = res.statusCode || 0;
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        if (raw.length < 1e6) raw += chunk;
+      });
+      res.on('end', () => {
+        if (status < 200 || status >= 300) {
+          resolve(null);
+          return;
+        }
+        try {
+          resolve(JSON.parse(raw));
+        } catch (_e) {
+          resolve(null);
+        }
+      });
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.on('error', () => resolve(null));
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+/** 解包后端 {code:0,data} 包络；非 0 包络返回 null。 */
+function unwrapBackendEnvelope(res) {
+  if (!res || typeof res !== 'object') return null;
+  if (res.code !== 0) return null;
+  return res.data && typeof res.data === 'object' ? res.data : null;
+}
+
+/** 手机号脱敏：前 3 后 4，中间 ****（不足 7 位全遮蔽）。 */
+function maskPhone(phone) {
+  const s = String(phone == null ? '' : phone).replace(/\D/g, '');
+  if (s.length < 7) return '****';
+  return `${s.slice(0, 3)}****${s.slice(-4)}`;
+}
+
+/**
+ * getPhoneNumber（§8.5）：code 来自 button；优先 cloud.openapi.phonenumber.getPhoneNumber 解密，
+ * 后端 auth-service /api/phone/decrypt 代理兜底；未认证/失败一律
+ * {code:503,message:'authentication required'}，绝不生成假手机号。
+ * 入参 code 为微信一次性凭证，绝不落日志/返回体。
+ */
+async function getPhoneNumber(params = {}) {
+  const code = typeof params.code === 'string' ? params.code : '';
+  // 1) 微信官方 openapi 解密（依赖微信认证凭据，云环境具备时用）
+  if (cloud && cloud.openapi && cloud.openapi.phonenumber
+      && typeof cloud.openapi.phonenumber.getPhoneNumber === 'function' && code) {
+    try {
+      const res = await cloud.openapi.phonenumber.getPhoneNumber({ code });
+      const data = res && (res.result || res.data || res);
+      const info = data && (data.phoneInfo || data);
+      const phone = info && (info.purePhoneNumber || info.phoneNumber);
+      if (phone) {
+        return { phone: String(phone), countryCode: String(info.countryCode || '86') };
+      }
+    } catch (_e) {
+      /* 认证未就绪/解密失败：继续尝试后端代理，最后统一 503 降级 */
+    }
+  }
+  // 2) 自有后端 auth-service 代理兜底
+  if (code) {
+    const res = await backendRequest('POST', `${backendBase('auth')}/api/phone/decrypt`, { code });
+    const data = unwrapBackendEnvelope(res);
+    if (data && data.state === 'auth_required') return { code: 503, message: 'authentication required' };
+    const phone = data && (data.purePhoneNumber || data.phoneNumber || data.phone);
+    if (phone) {
+      return { phone: String(phone), countryCode: String((data && data.countryCode) || '86') };
+    }
+  }
+  // 3) 未认证/未就绪/失败：统一 503，绝不伪造
+  return { code: 503, message: 'authentication required' };
+}
+
+/**
+ * bindPhone（§8.5）：服务端绑定 openid↔phone；phone 脱敏返回；
+ * openid 一律取 wrap 注入的上下文值，不采信客户端入参。
+ * 成功写 phoneStore，失败降级 {bound:false,phoneMask:'',degraded:true}。
+ */
+async function bindPhone(params = {}) {
+  const { openid, code } = params;
+  if (!openid) return { bound: false, phoneMask: '', degraded: true };
+  if (typeof code === 'string' && code.length > 0) {
+    const res = await backendRequest('POST', `${backendBase('auth')}/api/phone/bind`, { openid, code });
+    const data = unwrapBackendEnvelope(res);
+    if (data) {
+      const phone = data.phoneNumber || data.phone || data.purePhoneNumber;
+      const phoneMask = data.phoneMask || maskPhone(phone);
+      phoneStore.set(openid, { phoneMask, countryCode: String((data && data.countryCode) || '86'), ts: Date.now() });
+      return { bound: true, phoneMask };
+    }
+  }
+  // 后端未就绪：读取已有绑定（若此前已绑定过），否则降级
+  const existing = phoneStore.get(openid);
+  if (existing && existing.phoneMask) return { bound: true, phoneMask: existing.phoneMask, degraded: true };
+  return { bound: false, phoneMask: '', degraded: true };
+}
+
+/**
+ * getProfile（§8.5）：聚合只读 —— openid + phoneMask + channels + locationConsent。
+ * 后端 /api/profile 可达时以其为真值；否则用本地 store 聚合，不伪造手机号/授权。
+ */
+async function getProfile(params = {}) {
+  const { openid } = params;
+  if (!openid) return { openid: '', channels: [], locationConsent: false, degraded: true };
+  let channels = [];
+  let phoneMask;
+  let locationConsent = false;
+  const res = await backendRequest('GET', `${backendBase('auth')}/api/profile?openid=${encodeURIComponent(openid)}`);
+  const data = unwrapBackendEnvelope(res);
+  if (data) {
+    phoneMask = data.phoneMask;
+    channels = Array.isArray(data.channels) ? data.channels : [];
+    locationConsent = data.locationConsent === true;
+  } else {
+    // 本地 store 聚合：渠道真值来自 channelAuthStore，顺带同步一份进本地
+    const CHANNEL_FALLBACK = ALL_CHANNELS.map((platform) => {
+      const v = channelAuthStore.get(`${openid}|${platform}`);
+      const state = (v && v.state) || 'unauthorized';
+      return { platform, state, ...(v && v.authorizedAt ? { authorizedAt: v.authorizedAt } : {}) };
+    });
+    channels = CHANNEL_FALLBACK;
+    const c = consentStore.get(openid);
+    locationConsent = !!(c && c.locationConsent === true);
+  }
+  const bound = phoneStore.get(openid);
+  if (!phoneMask && bound && bound.phoneMask) phoneMask = bound.phoneMask;
+  const out = { openid, channels, locationConsent };
+  if (phoneMask) out.phoneMask = phoneMask;
+  if (!data) out.degraded = true;
+  return out;
+}
+
+/**
+ * channelAuthState（§8.5）：读后端授权真值；
+ * 不可达时以本地 channelAuthStore 返回 unauthorized/已记录态，state ∈ §8.2，不伪造授权。
+ */
+async function channelAuthState(params = {}) {
+  const { openid } = params;
+  if (!openid) return { list: ALL_CHANNELS.map((platform) => ({ platform, state: 'unauthorized' })), degraded: true };
+  const res = await backendRequest('GET', `${backendBase('price')}/api/channels/state?openid=${encodeURIComponent(openid)}`);
+  const data = unwrapBackendEnvelope(res);
+  if (data && Array.isArray(data.list)) return { list: data.list };
+  const list = ALL_CHANNELS.map((platform) => {
+    const v = channelAuthStore.get(`${openid}|${platform}`);
+    const state = (v && v.state) || 'unauthorized';
+    return { platform, state, ...(v && v.authorizedAt ? { authorizedAt: v.authorizedAt } : {}) };
+  });
+  return { list, degraded: true };
+}
+
+/**
+ * startChannelAuth（§8.5）：发起授权引导，返回 {state:'authorizing',authUrl?,message?}；
+ * 走 price-service /api/channels/authorize；未就绪时返回 authorizing + message（无 authUrl），绝不持有凭据。
+ */
+async function startChannelAuth(params = {}) {
+  const { openid, platform } = params;
+  if (!ALL_CHANNELS.includes(platform)) throw new BizError(400, 'unsupported platform');
+  if (!openid) throw new BizError(401, 'openid required');
+  const res = await backendRequest('POST', `${backendBase('price')}/api/channels/authorize`, { openid, platform });
+  const data = unwrapBackendEnvelope(res);
+  if (data && data.state === 'authorizing') {
+    channelAuthStore.set(`${openid}|${platform}`, { state: 'authorizing', requestedAt: Date.now() });
+    return { state: 'authorizing', ...(data.authUrl ? { authUrl: data.authUrl } : {}), ...(data.message ? { message: data.message } : {}) };
+  }
+  // 后端未就绪：授权引导降级，明确 message，不伪造 authUrl/凭据
+  channelAuthStore.set(`${openid}|${platform}`, { state: 'authorizing', requestedAt: Date.now() });
+  return { state: 'authorizing', message: '授权引导暂不可用，请稍后重试', degraded: true };
+}
+
+/**
+ * reverseGeocode（§8.5）：自有后端 geo-service 代理；失败降级放行
+ * {address:'定位解析暂不可用',degraded:true,source:'fixture'}，绝不拼第三方 key/伪造真实地址。
+ */
+async function reverseGeocode(params = {}) {
+  const { latitude, longitude } = params;
+  if (!isFiniteNumber(latitude) || !isFiniteNumber(longitude)) {
+    return { address: '定位解析暂不可用', city: '', district: '', degraded: true, source: 'fixture' };
+  }
+  const url = `${backendBase('geo')}/api/reverse-geocode?lat=${encodeURIComponent(String(latitude))}&lng=${encodeURIComponent(String(longitude))}`;
+  const res = await backendRequest('GET', url);
+  const data = unwrapBackendEnvelope(res);
+  if (data && typeof data.address === 'string') {
+    return {
+      address: data.address,
+      city: String(data.city || ''),
+      district: String(data.district || ''),
+      ...(Array.isArray(data.nearbyMerchantIds) ? { nearbyMerchantIds: data.nearbyMerchantIds } : {}),
+      source: data.source === 'real' ? 'real' : 'fixture',
+      ...(data.degraded ? { degraded: true } : {}),
+    };
+  }
+  return { address: '定位解析暂不可用', city: '', district: '', degraded: true, source: 'fixture' };
+}
+
+/**
+ * merchantProxy（§8.5）：自有后端 merchant-service 代理，入参 {action,params}；
+ * 返回 {source:'real'|'fixture',data}；后端不可达时降级 fixtures 并强制标 source:'fixture'。
+ * 绝不返回伪造 source:'real'。
+ */
+async function merchantProxy(params = {}) {
+  const { action } = params;
+  const body = params.params && typeof params.params === 'object' ? params.params : {};
+  let pathname = '';
+  let query = '';
+  switch (action) {
+    case 'getMerchants':
+    case 'listMerchants':
+      pathname = '/api/merchants';
+      query = ['scene', 'keyword', 'limit', 'offset'].filter((k) => body[k] !== undefined)
+        .map((k) => `${k}=${encodeURIComponent(String(body[k]))}`).join('&');
+      break;
+    case 'getMerchant':
+    case 'merchantDetail':
+      if (body.merchantId || body.id) {
+        pathname = `/api/merchants/${encodeURIComponent(String(body.merchantId || body.id))}`;
+      }
+      break;
+    case 'merchantSources':
+      if (body.merchantId || body.id) {
+        pathname = `/api/merchants/${encodeURIComponent(String(body.merchantId || body.id))}/sources`;
+      }
+      break;
+    case 'search':
+      pathname = '/api/search';
+      query = ['keyword', 'scene', 'limit', 'offset'].filter((k) => body[k] !== undefined)
+        .map((k) => `${k}=${encodeURIComponent(String(body[k]))}`).join('&');
+      break;
+    default:
+      break;
+  }
+  if (pathname) {
+    const url = `${backendBase('merchant')}${pathname}${query ? `?${query}` : ''}`;
+    const res = await backendRequest('GET', url);
+    const data = unwrapBackendEnvelope(res);
+    if (data) {
+      return { source: data.source === 'real' ? 'real' : 'fixture', data };
+    }
+  }
+  // 降级：只读 fixtures，强制 source:'fixture' + degraded
+  let fixture = {};
+  try {
+    if (action === 'getMerchants' || action === 'listMerchants' || action === 'search') {
+      const list = loadFixture('merchants.json').data.list || [];
+      const limit = isFiniteNumber(body.limit) ? Math.min(Math.max(body.limit, 0), 20) : 12;
+      fixture = { list: list.slice(0, limit), total: list.length, degraded: true };
+    } else {
+      fixture = { list: [], total: 0, degraded: true };
+    }
+  } catch (_e) {
+    fixture = { list: [], total: 0, degraded: true };
+  }
+  return { source: 'fixture', data: fixture };
+}
+
 
 // ---------------------------------------------------------------------------
 // 云函数入口
 // ---------------------------------------------------------------------------
 exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
+  // P2-6：冷启动回填所需 store（幂等、失败静默），确保云写入跨冷启动可见。
+  await hydrateStores(["priceCache"]);
   return wrap(async (params) => comparePrices(params), event);
 };

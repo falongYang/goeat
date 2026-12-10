@@ -46,8 +46,10 @@ Page({
     };
     if (app && app.globalData) app.globalData.filter = filter;
     // 通知列表页刷新（列表页 onShow 检测 _dirty）。
+    // P2-6：路由从 nav.PAGES 派生，去前导斜杠后与 page.route 比较，避免硬编码漂移。
     const pages = getCurrentPages();
-    const listPage = pages.find(function (p) { return p.route === 'pages/merchant/list/list'; });
+    const listRoute = (nav.PAGES.merchantList || '').replace(/^\//, '');
+    const listPage = listRoute && pages.find(function (p) { return p.route === listRoute; });
     if (listPage) listPage._dirty = true;
     nav.back(1);
   },

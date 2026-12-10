@@ -12,6 +12,24 @@
     <button wx:if="{{!loggedIn}}" class="login-btn" bindtap="onLogin">登录</button>
   </view>
 
+  <!-- A线 §8.1 手机号授权引导：微信认证后才可绑定，绝不显示假手机号 -->
+  <view class="card phone-card">
+    <view class="row between">
+      <view>
+        <view class="h2">手机号</view>
+        <view class="muted">
+          <block wx:if="{{phoneState === 'bound' && phoneMask}}">{{phoneMask}}</block>
+          <block wx:elif="{{phoneState === 'auth_required'}}">需完成微信认证后绑定</block>
+          <block wx:else>未绑定</block>
+        </view>
+      </view>
+      <button wx:if="{{phoneState !== 'bound'}}" class="auth-btn"
+              open-type="getPhoneNumber" bindgetphonenumber="onGetPhone"
+              disabled="{{phoneState === 'auth_required'}}">去绑定</button>
+      <text wx:else class="bound-tag">已绑定</text>
+    </view>
+  </view>
+
   <!-- v1.3 §6.3 未登录引导态（空态提示 + 授权引导） -->
   <view wx:if="{{!loggedIn}}" class="state-view auth-tip">
     <view class="state-emoji">🔐</view>
@@ -31,6 +49,32 @@
         <view class="muted">开启后可用券自动入卡包</view>
       </view>
       <switch checked="{{autoCoupon}}" bindchange="onAutoCoupon" color="var(--primary)" />
+    </view>
+  </view>
+
+  <!-- A线 §8.2 渠道授权状态：服务端驱动，未授权/后端未就绪显示「暂无数据/待授权」 -->
+  <view class="card channel-card">
+    <view class="h2">渠道授权</view>
+    <view wx:if="{{channelsState === 'loading'}}" class="muted">加载中…</view>
+    <view wx:elif="{{channelsState === 'degraded'}}" class="muted">暂无数据/待授权（后端未就绪）</view>
+    <block wx:else>
+      <view wx:for="{{channels}}" wx:key="platform" class="channel-row">
+        <view class="channel-label">{{item.label}}</view>
+        <view class="channel-state {{item.state}}">{{item.stateText}}</view>
+        <view wx:if="{{item.state !== 'authorized'}}" class="channel-auth"
+              data-platform="{{item.platform}}" bindtap="onChannelAuth">去授权</view>
+      </view>
+    </block>
+  </view>
+
+  <!-- A线 §8.3 定位授权引导：真实定位，失败降级「定位暂不可用」，绝不伪造地址 -->
+  <view class="card location-card">
+    <view class="row between">
+      <view>
+        <view class="h2">当前位置</view>
+        <view class="muted">{{locationText}}</view>
+      </view>
+      <view class="loc-auth" bindtap="onLocationAuth">重新定位</view>
     </view>
   </view>
 

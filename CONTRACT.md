@@ -251,3 +251,174 @@
 表面：--bg:#FFF7F0; --card:#FFFFFF; --line:#F0E6DC;
 ```
 正文最小字号 ≥`--text-sm`，正文颜色 ≥`--ink-2`（对比度 ≥4.5:1），`--ink-3` 仅图标/装饰。触控区 ≥88rpx。
+
+---
+
+## 8. v2.0 增量口径（2026-12-10，登录体系 / 渠道授权 / 定位 / 真实数据）
+
+> 用户 2026-12-10 授权「开发和实现以上所有功能，版本定位 2.0」，并确认四项前提：
+> ①登录=微信(getOpenid)+手机号(getPhoneNumber，待用户完成微信认证后启用真机)；
+> ②定位=wx.getLocation 取经纬度，逆地理编码走自有后端解析；
+> ③比价渠道=走自有后端聚合接口；④商家=自有后端 API，全部真实数据。
+> 本章在 v1.4 冻结基础上增量，§1–§7 未被覆盖者继续有效。
+
+### 8.0 硬约束（v2.0 一切实现的红线）
+1. **真实数据不得伪造**：后端接口/凭据未就绪前，只交付「适配层接口定义 + 状态机 + 降级态 UI + 架构骨架」；严禁把 fixtures/mock 标成真实数据冒充已接入。
+2. **数据源标识强制**：凡商家/比价/定位解析响应，必须带 `source:'real'|'fixture'`；前端展示真实链路前须确认 `source==='real'`，否则显示降级标记「体验数据」。
+3. **凭据服务端持有**：手机号解密、开放平台授权、后端 API 鉴权凭据一律在云函数/自有后端，前端/小程序包不持有 Secret。
+4. **身份/渠道/单位取服务端**：openid 取 `wx.cloud.getWXContext().OPENID`；渠道授权状态、手机号绑定关系以服务端为真值；客户端自报一律不采信。
+
+### 8.1 登录体系
+- **微信登录**：沿用 §6.1 `services/auth.js.getOpenid()`（globalData→云函数→稳定 mock，5min TTL，真实/mock 分键）。不改动既有降级语义。
+- **手机号登录**：新增 `<button open-type="getPhoneNumber" bindgetphonenumber>`（mine 页），拿到 `code` 后走云函数 `getPhoneNumber`（`cloud.openapi.phonenumber.getPhoneNumber({code})` 解密，依赖微信认证）。
+  - `services/auth.js` 新增 `getPhone(code)` → `{state:'bound'|'auth_required'|'failed', phoneMask?}`；未认证或失败一律 `state:'auth_required'`，**绝不生成假手机号**。
+  - 绑定关系：云函数 `bindPhone` 以 openid 为键服务端存储，返回脱敏 `phoneMask`（前 3 后 4，中间 `****`）。
+- **用户资料聚合**：云函数 `getProfile` → `{openid, phoneMask?, channels:ChannelAuthState[], locationConsent:boolean}`；mine 页统一展示。
+
+### 8.2 渠道授权状态机
+- 状态枚举（冻结）：`unauthorized | authorizing | authorized | denied | expired`。
+- 授权走自有后端聚合接口：云函数 `channelAuthState` 读状态、`startChannelAuth` 发起引导并返回后端授权地址/说明；前端只展示状态与引导，不持有凭据。
+- 五平台：`dianping | meituan | taobao | douyin | kuaishou`，沿用 §7.8 `platformName` 枚举。
+- 未授权/后端未就绪时：`state:'unauthorized'` 或 `'expired'`，页面显示「去授权」引导；比价数据保持「暂无数据」降级，**不得伪造报价**。
+
+### 8.3 定位
+- `app.json` 增 `requiredPrivateInfos:["getLocation"]`（lead 写域）；`permission.scope.userLocation.desc` 文案说明用途。
+- 新增 `services/location.js`（shared-utils 写域）：
+  - `getPosition()` → `{latitude,longitude}`（wx.getLocation type gcj02）；用户拒绝/失败 → `{denied:true}` 降级，不抛错。
+  - `resolveLocation({latitude,longitude})` → 调云函数 `reverseGeocode`（自有后端代理）→ `{address,city,district,nearbyMerchantIds?,source,degraded?}`；失败降级 `{address:'定位解析暂不可用',degraded:true,source:'fixture'}`。
+- 定位仅取经纬度；逆地理编码/POI 一律走自有后端，不在前端拼第三方 key。
+
+### 8.4 真实商家数据代理
+- 云函数 `merchantProxy`（自有后端 API 代理）：入参 `{action,params}`，返回 `{source:'real'|'fixture',data}`；后端不可达时降级 fixture 并**强制标 `source:'fixture'`**。
+- `services/cloud.js` 为 v2.0 全部新接口补 shim 降级实现，结构与云端一致、同样带 `source` 标识。
+- 既有 `getMerchants`/`comparePrices` 在真实链路接通前保持 §7 口径；接通后由 `merchantProxy` 覆盖，前端按 `source` 切换展示。
+
+### 8.5 新增云函数接口（v2.0，签名冻结；统一经 generate.js 生成并纳入 ALL_FUNCTIONS）
+| id | 入参 data | 返回 data | 关键规则 |
+|---|---|---|---|
+| `getPhoneNumber` | `{code}` | `{phone,countryCode}` | code 来自 button；cloud.openapi 解密；需认证；未认证返回 `{code:503,message:'authentication required'}` |
+| `bindPhone` | `{openid,code}` | `{bound:boolean,phoneMask:string}` | 服务端绑定；phone 脱敏；openid 取上下文不采信入参 |
+| `getProfile` | `{openid}` | `{openid,phoneMask?,channels:ChannelAuthState[],locationConsent:boolean}` | 聚合只读 |
+| `channelAuthState` | `{openid}` | `{list:Array<{platform,state,authorizedAt?}>}` | 读后端授权真值；state ∈ §8.2 |
+| `startChannelAuth` | `{openid,platform}` | `{state:'authorizing',authUrl?,message?}` | 后端授权引导；不持有凭据 |
+| `reverseGeocode` | `{latitude,longitude}` | `{address,city,district,nearbyMerchantIds?,source,degraded?}` | 自有后端代理；失败降级放行 |
+| `merchantProxy` | `{action,params}` | `{source:'real'\|'fixture',data}` | 自有后端商家 API 代理；降级强制标 fixture |
+
+> 上述为**小程序侧期望签名**，用户提供自有后端文档后在适配层映射，不改前端调用约定；如后端契约冲突由 lead 升位协调。
+
+### 8.6 v2.0 写域（互斥，单一源）
+| 智能体 | 独占写作用域 | 承担 |
+|---|---|---|
+| cloud-be | `cloudfunctions/**` | B 线云函数 7 条缺陷 + A 线新 handler（§8.5）+ generate.js 生成回读 |
+| shared-utils | `services/**`、`utils/**` | B 线服务层 4 条缺陷 + A 线 auth/providers/location/cloud 适配层骨架 |
+| ui-work | `pages/**` | A 线登录/授权/定位引导页面骨架 + B 线页面层缺陷（审计返回后） |
+| lead | `CONTRACT.md`、`app.json`、`tests/**`、`docs/**` | §8 契约、定位声明、测试扩展、集成验收 |
+
+> **`_shared/runtime.js` 与 `services/cloud.js` 为单一源**：B 线修复与 A 线新增由同一 agent 一次性完成，禁止拆分并行造成同文件写冲突。
+
+### 8.7 B 线审计缺陷清单（纳入 v2.0 一并修，只读取证已复现）
+**云函数层（均在 `_shared/runtime.js`，改后 generate 回读 21 个 index.js）**：
+- P1-1 `favoriteStore` 存 Set，云 DB 开启后序列化成 `{}`、hydrate 回填无 `.has/.size` → 收藏损坏/500；改为 Set/Map 显式编解码或数组化。
+- P1-2 `bindPlatformEntry` 对无主/未认领主体无守卫，`getOrBuildEntity` 凭空建主体 → 任意 openid 可挂深链；仅允许 `claimState==='claimed'` 且 owner 一致，否则 403，禁止 bind 路径自动建主体。
+- P2-3 `trackEvent` 敏感字段仅过滤顶层，嵌套 `meta.code/phone` 泄漏入库；递归过滤或白名单浅拷标量。
+- P2-4 `upsertMerchantProfile` 的 `claimed` 分支不可达（无审核通过流转）→ 认领后资料永不可改；补审核流转或放宽为 `pending_review/claimed` 且 owner 一致。
+- P2-5 `recordHistory` 省略 time 时幂等键与写入 time 不一致 → 重复写；先生成最终 time 再构造幂等键。
+- P2-6 所有 index.js 从不调用 `hydrate` → 冷启动数据丢失；generate 入口模板对相关 store 先 `await hydrate`（幂等、失败静默）。
+- P3-7 `checkContent` 把 `suggest:'review'` 判为硬失败 → 误拦；`review` 视同降级放行，仅 `risky` 拦截。
+
+**服务层**：
+- P1-1 `utils/entity.js` 权重/distanceScore/nameSim/decision 枚举与 §7.4 `runtime.js:computeConfidence` 漂移 → 离线误判「自动合并」绕过距离防线；逐字段对齐并同步 `tests/test_entity.js`。
+- P1-2 `services/cloud.js:shimGetMerchants` 无状态过滤/limit 封顶/伪造 bindings/多余字段/无 auto 去重 → shim↔云分叉；对齐 §7.3 并扩展 parity 用例。
+- P1-3 `shimClaimCoupons` 无幂等 → 降级态重复领券；本地幂等账本 + 价格缓存失效 + parity 用例。
+- P2-4 `comparePrices` shim 的 quote 多 `rating` 字段；移除或云端补齐二选一，收紧 parity 全字段比对。
+
+**页面层（11 页只读审计已返回，P1×1、P2×7）**：
+- P1-1 首页「聚会工具箱」`onToolsTap` 不传 id → `share?id=`，share 页读 `app.globalData.activeMerchant`（全仓从未写入）→ 恒空态；R4 分享海报从唯一入口 100% 不可达。`finishSpin` 写 `app.globalData.activeMerchant` 且 `onToolsTap` 传 id，或 detail 提供带 id 入口，同步契约口径。
+- P2-1 分享页 `onSavePoster` 仅 toast，无 Canvas，与 §7.5「Canvas 绘制海报」漂移；接 Canvas 2D + `canvasToTempFilePath` + `saveImageToPhotosAlbum`，或改按钮文案使行为一致。
+- P2-2 `pages/pricewatch/pricewatch.js:40-73` load 无 `_seq` 竞态序号；加序号守卫，废弃过期响应。
+- P2-3 `pages/compare/compare.js:77-116` load 与 `:120-127` loadMerchantName 无 `_seq`；分别加序号校验。
+- P2-4 设计令牌漂移：`index.wxss:7,9,16,18,19,24,30,32,34,42-44`、`filter.wxml:26` slider activeColor、`filter.wxss:6,10`、`compare.wxss:11,19,22,23-24`、`reason.wxss:4,5,7` 硬编码主题色/低于 `--text-sm` 字号；令牌化（compare.wxss:17 渠道品牌色为契约保留，不动）。
+- P2-5 首页定位条 `index.wxml:5`/`index.js:271-278` 假可点（仅 toast）；A 线接真实定位后落地，未接通前改为不可点或明确标「演示位置」。
+- P2-6 `pages/filter/filter.js:50` 硬编码路由 `pages/merchant/list/list`；改用 `nav.PAGES.merchantList` 去前导斜杠比较。
+- P2-7 `pages/compare/compare.js:144-174` onWatchPrice 阈值仅校验 >0，未校验 < 当前最优价；补 `threshold < bestPrice` 校验。
+
+**lead 裁决（2026-12-10，P1-2 × P2-4 claimState 张力）**：取证 runtime.js:1048-1104，`claimMerchant` 只置 `pending_review`、全仓无 `pending_review→claimed` 审核流转，若 bind 仅允许 `claimed` 则全量失效。裁决：`bindPlatformEntry` 与 `upsertMerchantProfile` 的归属守卫统一放宽为 `claimState ∈ {pending_review, claimed}` 且 owner 一致（owner 取 `entity.ownerOpenid || claimRequest.openid`，须等于调用方 openid）；仍拒绝 `unclaimed`/`suspended`，仍禁止 bind 路径自动建主体（entity 不存在返回 404，绝不 `getOrBuildEntity` 凭空建）。理由：P1-2 安全核心是「owner 一致 + 不自动建主体」，保留即达越权防护；骨架阶段不引入 `approveClaim`（审核角色权限模型属 §8.8 未决项，易引入新越权面）。演进留白：真实审核后台就绪后由 lead 升位契约为「仅 claimed + reviewClaim 审核流转」收紧。
+
+**核查通过（勿重复上报）**：11 页 WXML 事件 handler 全部已定义、导航 0 直跳全经 nav.js、异步页三态齐全、身份统一 auth.js、埋点经 track.js 无敏感字段、wallet autoClaimEnabled 与 shim 口径一致。
+
+### 8.8 未决项（阻断真实链路，需用户提供；不阻断骨架交付）
+1. 自有后端 API 地址、鉴权方式、商家/比价聚合/逆地理编码接口文档（用户承诺提供）。
+2. 微信认证完成进度（`getPhoneNumber` 真机依赖）；认证前手机号登录保持 `auth_required` 降级。
+3. 手机号↔openid 绑定关系的权威存储位置（自有后端 or 云数据库）。
+
+---
+
+## 9. v2.0 自有后端服务契约（2026-12-10，真实数据链路的服务端实现）
+
+> 用户 2026-12-10 追加授权：并行开发 ①五平台比价后端服务及接口 ②商家体系后端服务及接口（商家从五平台取）③分析其余需后端的能力并开发。
+> 本章定义 `backend/` 自有后端服务的写域、接口签名与数据口径，是三个后端 agent 的唯一依据。
+> 与 §8 的关系：§8 定义小程序侧云函数 handler 的期望签名（前端调用约定）；本章定义自有后端服务的真实实现与适配器。云函数通过环境变量 `BACKEND_BASE_URL` 代理到这些服务；后端不可达时云函数保持 §8 降级。
+
+### 9.1 目录布局与写域（互斥）
+| 服务 | 独占写域 | agent |
+|---|---|---|
+| 五平台比价服务 | `backend/price-service/**` | be-price |
+| 商家体系服务 | `backend/merchant-service/**` | be-merchant |
+| 其余能力服务 | `backend/` 下除上述两者外的新子目录 + `backend/README.md` | be-extra |
+
+- 各服务**自包含**，不建 `backend/common` 共享目录（避免写冲突）；算法重复时各自内联实现或只读 `require('../../data/fixtures/*.json')`，禁止跨服务写。
+- 三个后端写域与已在跑的三个小程序 agent（cloudfunctions / services+utils / pages）完全隔离。
+
+### 9.2 通用约定
+- **零依赖** Node.js（`node:http` + 内置模块），每服务一个 `server.js` + 启动脚本；端口走 `PORT` 环境变量（默认 price=3101、merchant=3102）。不新增 npm 依赖。
+- 响应包络 `{code:0,data}` / `{code:非零,message}`，与 §1.1 一致。
+- **source 标识强制**：所有涉及真实数据的响应在 `data` 内带 `source:'real'|'fixture'`；降级必须标 `source:'fixture'` 且 `degraded:true`。
+- **凭据服务端持有**：平台 API Key/Secret、微信认证凭据、地图 key 一律环境变量注入；代码/日志/响应不得出现明文。
+- **适配器模式**：每个平台一个 adapter 模块，统一 `fetchQuote({keyword,merchantId})`；无凭据/未授权返回 `{available:false,reason:'no_credentials'|'not_authorized',degraded:true}`，**绝不发起未授权请求、不爬取、不伪造数据**。
+- **降级数据源**：只读 `data/fixtures/*.json`；外部不可达时降级 fixtures 并强制 `source:'fixture'`。
+
+### 9.3 比价服务 price-service（写域 `backend/price-service/**`）
+| 方法 | 路径 | 入参 | 返回 data |
+|---|---|---|---|
+| GET | `/health` | - | `{ok:true,service:'price',ts}` |
+| GET | `/api/quotes` | `merchantId`,`keyword?` | `{list:PriceQuote[],source,degraded}` |
+| GET | `/api/compare` | `merchantId` | `merchantPriceSummary`（§2.4 服务端重算）+ `{source,degraded}` |
+| GET | `/api/channels/state` | `openid?` | `{list:Array<{platform,state,authorizedAt?}>}`，state ∈ §8.2 |
+| POST | `/api/channels/authorize` | `openid`,`platform` | `{state:'authorizing',authUrl?,message?}` |
+| GET | `/api/channels/platforms` | - | 五平台枚举与能力声明 |
+规则：
+- 五平台 adapter：`dianping|meituan|taobao|douyin|kuaishou`，统一接口；**固定五渠道顺序，缺失 `null` 占位**。
+- `/api/compare` 服务端重算：`afterCouponPrice=max(price-couponFaceValue,0)`；最优价=券后最低、并列先比有券再比评分；`marketAvgPrice`=有报价 price 算术平均；`maxSaving=max(price)-bestPrice`；`savingRate` 1 位小数百分比字符串；`stale`=任一报价 updatedAt>30min；`needsCheck=true` 不参与最优价竞争。公式与 §2.4 / sufood `api.contract.json` v1.1.0 一致，前端不重算。
+- 无凭据/未授权时返回 fixture 报价并**强制** `source:'fixture',degraded:true`；绝不返回伪造的 `source:'real'`。
+
+### 9.4 商家服务 merchant-service（写域 `backend/merchant-service/**`）
+依赖：price-service（环境变量 `PRICE_SERVICE_URL`，默认 `http://127.0.0.1:3101`）。用户明确「商家从五平台取」。
+| 方法 | 路径 | 入参 | 返回 data |
+|---|---|---|---|
+| GET | `/health` | - | `{ok:true,service:'merchant',ts}` |
+| GET | `/api/merchants` | `scene?`,`keyword?`,`limit?`,`offset?` | `{list:Merchant[],total,source,degraded}` |
+| GET | `/api/merchants/:id` | - | `Merchant`（§2.1） |
+| GET | `/api/merchants/:id/sources` | - | `{list:MerchantSource[]（§2.2）,total,source,degraded}`（包络，承载 source/degraded；云函数代理原样透传 data，见 §9.1） |
+| GET | `/api/search` | `keyword`,`scene?`,`limit?`,`offset?` | `{list,total,source,degraded}` |
+规则：
+- 商家主体由五平台聚合生成：调 price-service 拿平台数据 → 结合 `merchant-sources.json` 的 `platformMerchantId/name/address/lat/lng` 做实体解析；实体解析/去重口径与 §7.4 一致（弱标识权重、强标识 0.919 封顶、≥0.92 自动合并 / 0.70–0.92 冻结 / <0.70 不合并），服务端重算、权威在服务端。
+- 状态过滤：`status==='休息中'` 不进营业列表（与云端 getMerchants 一致）；limit 默认 12、上限 20。
+- Merchant 字段集严格按 §2.1，不额外注入字段。
+- price-service 不可达时降级 fixtures 并强制 `source:'fixture',degraded:true`。
+
+### 9.5 其余后端能力（be-extra 分析后开发，写域 `backend/` 下除 price/merchant 外新子目录）
+用户 v2.0 需求（§8）中，除比价与商家外的候选后端能力（be-extra 先分析哪些真正需要、再开发）：
+- 手机号解密与绑定（§8.1，依赖微信认证凭据）
+- 渠道授权回调与凭据托管（§8.2）
+- 逆地理编码代理（§8.3，依赖地图 key）
+- 用户资料聚合（§8.1 getProfile）
+- 埋点聚合 / 内容安全（§7.2 getAnalytics/checkContent）
+约束：
+- 与 §8 云函数 handler 对接：云函数通过 `BACKEND_BASE_URL` 代理到这些服务，云函数侧骨架由 v2-cloud agent 负责，双方通过 §8.5 签名对接，**不互相改写域**。
+- 未取得凭据者一律适配器占位 + 降级，不发起未授权请求、不伪造真实数据。
+- 分析结论与开发清单写入 `backend/README.md`（be-extra 写域）；若发现需改 §8 云函数签名或其他服务接口，**只报 lead，不越界改**。
+
+### 9.6 对接与验收口径
+- 后端服务不直接暴露给小程序；只经云函数转发。云函数 `BACKEND_BASE_URL` 未配置/不可达时保持 §8 降级。
+- 数据口径以服务端（backend + 云函数）重算为准，前端只读展示。
+- 每服务交付门禁：`node --check` 全通过、`/health` 可访问、核心接口用 curl 按契约验过、source 标识与降级路径正确、无明文凭据、无伪造真实数据；三个服务写域互不重叠（git status 核对）。

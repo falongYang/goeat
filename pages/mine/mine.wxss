@@ -19,3 +19,17 @@
 .chev { color: var(--ink-3); }
 /* v1.3 未登录授权引导态 */
 .auth-tip { padding: 40rpx 30rpx; margin-bottom: 20rpx; background: var(--card); border-radius: 20rpx; }
+
+/* A线 §8.1-§8.3 授权/定位卡片：令牌化，触控区 ≥88rpx */
+.phone-card { margin-bottom: 20rpx; }
+.auth-btn { background: var(--primary); color: var(--card); border-radius: 44rpx; font-size: var(--text-sm); min-height: 88rpx; line-height: 88rpx; padding: 0 28rpx; margin: 0; }
+.auth-btn::after { border: none; }
+.bound-tag { color: var(--color-save); font-size: var(--text-sm); }
+.channel-card, .location-card { margin-bottom: 20rpx; }
+.channel-row { display: flex; align-items: center; gap: 16rpx; min-height: 88rpx; border-bottom: 1rpx solid var(--line); }
+.channel-row:last-child { border-bottom: none; }
+.channel-label { flex: 1; font-size: var(--text-sm); color: var(--ink); }
+.channel-state { font-size: var(--text-xs); color: var(--ink-2); }
+.channel-state.authorized { color: var(--color-save); }
+.channel-state.unauthorized, .channel-state.denied, .channel-state.expired { color: var(--ink-2); }
+.channel-auth, .loc-auth { min-height: 88rpx; line-height: 88rpx; padding: 0 20rpx; color: var(--primary); font-size: var(--text-sm); }

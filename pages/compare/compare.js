@@ -82,8 +82,12 @@ Page({
       if (done) done();
       return;
     }
+    // P2-3 竞态序号：onPullDownRefresh/onRetry 可能并发，只接受最后一次比价结果。
+    const seq = (this._loadSeq || 0) + 1;
+    this._loadSeq = seq;
     this.setData({ loading: true, loadState: 'loading' });
     call('comparePrices', { merchantId: this.data.merchantId }).then(function (s) {
+      if (seq !== self._loadSeq) return; // P2-3：过期响应，丢弃
       if (!s) throw new Error('比价结果为空');
       const slots = alignQuotes(s.quotes, s.bestQuote);
       const best = s.bestQuote;
@@ -109,6 +113,7 @@ Page({
       self.loadMerchantName(authoritativeId);
       if (done) done();
     }).catch(function (err) {
+      if (seq !== self._loadSeq) return; // P2-3：过期响应，丢弃
       self.setData({ loading: false, loadState: 'error', slots: alignQuotes([], null) });
       toast((err && err.message) || '比价加载失败');
       if (done) done();
@@ -120,7 +125,11 @@ Page({
   loadMerchantName: function (id) {
     const self = this;
     if (!id) return;
+    // P2-3 竞态序号：多次 load 可能并发补齐名称，只接受最后一次请求结果。
+    const seq = (this._nameSeq || 0) + 1;
+    this._nameSeq = seq;
     call('getMerchants', { limit: 100, offset: 0 }).then(function (res) {
+      if (seq !== self._nameSeq) return; // P2-3：过期响应，丢弃
       const m = ((res && res.list) || []).find(function (x) { return x.id === id; });
       if (m) self.setData({ merchantName: m.name });
     }).catch(function () { /* 名称缺失不阻塞比价展示 */ });
@@ -154,6 +163,11 @@ Page({
         if (!res.confirm) return;
         const threshold = Number(res.content);
         if (!isFinite(threshold) || threshold <= 0) { toast('请输入有效价格'); return; }
+        // P2-7：目标价必须严格低于当前券后最优价，否则订阅无意义。
+        if (threshold >= self.data.bestPrice) {
+          toast('目标价需低于当前最优价 ¥' + self.data.bestPrice);
+          return;
+        }
         auth.getOpenid().then(function (openid) {
           return call('watchPrice', {
             openid: openid,

@@ -206,7 +206,66 @@ function setOpenid(id) {
   return value;
 }
 
+/**
+ * v2.0 §8.1：微信手机号解密结果适配。
+ * 调 getPhoneNumber 云函数；仅当云端返回真实号码（成功包络 code:0 + data.phone）
+ * 才计算脱敏掩码并返回 state:'bound'；未认证 / 后端未就绪 / 失败一律
+ * {state:'auth_required'}，绝不生成假手机号、绝不回显 code。
+ * @param {string} code 微信 button 获取的一次性凭证
+ * @returns {Promise<{state:'bound'|'auth_required'|'failed',phoneMask?:string}>}
+ */
+function getPhone(code) {
+  var oneTimeCode = typeof code === 'string' ? code : '';
+  if (!oneTimeCode) {
+    return Promise.resolve({ state: 'auth_required' });
+  }
+  return new Promise(function (resolve) {
+    if (typeof wx === 'undefined' || !wx.cloud || !wx.cloud.callFunction) {
+      resolve({ state: 'auth_required' });
+      return;
+    }
+    var settled = false;
+    function done(result) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    }
+    var timer = setTimeout(function () { done({ state: 'auth_required' }); }, 8000);
+    try {
+      wx.cloud.callFunction({
+        name: 'getPhoneNumber',
+        data: { code: oneTimeCode },
+        success: function (res) {
+          var result = res && res.result;
+          // 云函数统一包络 {code:0,data}；非 0 一律 auth_required。
+          if (!result || result.code !== 0 || !result.data) {
+            done({ state: 'auth_required' });
+            return;
+          }
+          var phone = result.data.phone;
+          if (typeof phone !== 'string' || !phone) {
+            done({ state: 'auth_required' });
+            return;
+          }
+          var digits = phone.replace(/\D/g, '');
+          if (digits.length < 7) {
+            done({ state: 'auth_required' });
+            return;
+          }
+          var phoneMask = digits.slice(0, 3) + '****' + digits.slice(-4);
+          done({ state: 'bound', phoneMask: phoneMask });
+        },
+        fail: function () { done({ state: 'auth_required' }); }
+      });
+    } catch (_e) {
+      done({ state: 'auth_required' });
+    }
+  });
+}
+
 module.exports = {
   getOpenid: getOpenid,
-  setOpenid: setOpenid
+  setOpenid: setOpenid,
+  getPhone: getPhone
 };

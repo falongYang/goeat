@@ -13,7 +13,7 @@ const cloud = require(path.join(root, 'services/cloud.js'));
 const util = require(path.join(root, 'services/util.js'));
 
 /** 剥离动态/数据源差异字段，保留结构与数值。 */
-const VOLATILE = new Set(['ts', 'createdAt', 'updatedAt', 'claimedAt', 'expiresAt', 'requestId', 'code']);
+const VOLATILE = new Set(['ts', 'createdAt', 'updatedAt', 'claimedAt', 'claimTime', 'requestedAt', 'expiresAt', 'requestId', 'code']);
 function stable(obj) {
   if (Array.isArray(obj)) return obj.map(stable);
   if (obj && typeof obj === 'object') {
@@ -100,6 +100,55 @@ async function run() {
   assert.ok(Array.isArray(pw.shimData.list), 'getPriceWatchList 结构');
   const ga = await parity('getAnalytics', { limit: 5 });
   assert.ok(Array.isArray(ga.shimData.list), 'getAnalytics 结构');
+  pass++;
+
+  // 10. getMerchants includeBindings：结构对拍 + bindings 恒为数组（不伪造）
+  const ib = await parity('getMerchants', { includeBindings: true, limit: 5 });
+  ib.shimData.list.forEach((m) => {
+    if ('bindings' in m) assert.ok(Array.isArray(m.bindings), 'includeBindings bindings 数组（不伪造）');
+  });
+  pass++;
+
+  // 11. getMerchants limit>20：双方均封顶 20（§7.3 / P1-2）
+  const lim = await parity('getMerchants', { limit: 99 });
+  assert.ok(lim.shimData.list.length <= 20 && lim.cloudData.list.length <= 20, 'limit>20 双方封顶 20');
+  pass++;
+
+  // 12. 营业状态过滤：休息中不返回（§7.3）
+  const st = await parity('getMerchants', { limit: 20 });
+  st.shimData.list.forEach((m) => {
+    assert.ok(m.status === '营业中' || m.status === '即将营业', '休息中商家被过滤: ' + m.id);
+  });
+  pass++;
+
+  // 13. claimCoupons 连续两次幂等（P1-3）：两侧独立 store 各自二次命中 already_claimed
+  const idemOpenid = 'parity-idem-' + Date.now();
+  const idemParams = { openid: idemOpenid, autoClaimEnabled: true, channels: ['dianping'] };
+  await parity('claimCoupons', idemParams); // 首切两侧各自领券
+  const second = await parity('claimCoupons', idemParams); // 二切两侧各自应 0 新券
+  assert.strictEqual(second.shimData.newCoupons.length, 0, 'shim 二次领券 0 新券（幂等）');
+  assert.ok(Array.isArray(second.shimData.alreadyClaimed), 'alreadyClaimed 数组存在');
+  pass++;
+
+  // 14. comparePrices 全字段一致（P2-4：quote 无 rating）
+  const full = await parity('comparePrices', { merchantId: 'm001' });
+  const keys = ['merchantId', 'quotes', 'bestQuote', 'bestPrice', 'marketAvgPrice', 'maxSaving', 'savingRate', 'stale', 'noData'];
+  keys.forEach((k) => assert.ok(k in full.shimData, 'comparePrices 字段 ' + k + ' 存在'));
+  (full.shimData.quotes || []).filter(Boolean).forEach((q) => {
+    assert.ok(!('rating' in q), 'comparePrices quote 无 rating 字段（P2-4）');
+  });
+  pass++;
+
+  // 15. v2.0 七接口 shim ↔ runtime 降级对拍（§8.5）
+  await parity('getPhoneNumber', {});
+  await parity('bindPhone', { openid: '' });
+  await parity('getProfile', { openid: '' });
+  await parity('getProfile', { openid: 'parity-v2-openid' });
+  await parity('channelAuthState', { openid: '' });
+  await parity('channelAuthState', { openid: 'parity-v2-openid' });
+  await parity('startChannelAuth', { openid: 'parity-v2-openid', platform: 'dianping' });
+  await parity('reverseGeocode', { latitude: 'bad', longitude: 'bad' });
+  await parity('merchantProxy', { action: 'getMerchants', params: { limit: 3 } });
   pass++;
 
   console.log('test_shim_cloud_parity.js: PASS (' + pass + ' 组对拍)');

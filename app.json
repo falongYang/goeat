@@ -15,6 +15,12 @@
     "pages/pricewatch/pricewatch",
     "pages/share/share"
   ],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于展示您附近的真实商家与门店距离"
+    }
+  },
+  "requiredPrivateInfos": ["getLocation"],
   "window": {
     "navigationBarBackgroundColor": "#FF6B35",
     "navigationBarTextStyle": "white",

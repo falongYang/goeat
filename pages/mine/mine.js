@@ -17,6 +17,37 @@ function track(event, params) {
 
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
+/* ---------- A线 §8.1-§8.3 服务守卫：未落地一律降级，不伪造数据 ---------- */
+// auth.getPhone(code)、providers 渠道状态机、location 定位均由 shared-utils agent 建设；
+// 未就绪时页面显示明确的降级态（auth_required / 暂无数据待授权 / 定位暂不可用）。
+function authSvc() {
+  try {
+    var a = require('../../services/auth.js');
+    return a && typeof a.getPhone === 'function' ? a : null;
+  } catch (e) { return null; }
+}
+function providersSvc() {
+  try {
+    var p = require('../../services/providers.js');
+    return p && typeof p.getChannelAuthState === 'function' ? p : null;
+  } catch (e) { return null; }
+}
+function locationSvc() {
+  try {
+    var l = require('../../services/location.js');
+    return l && typeof l.getPosition === 'function' ? l : null;
+  } catch (e) { return null; }
+}
+var PLATFORM_LABELS = {
+  dianping: '大众点评', meituan: '美团', taobao: '淘宝',
+  douyin: '抖音', kuaishou: '快手'
+};
+// 渠道状态 → 展示文案：只展示服务端返回状态，未授权/后端未就绪显示降级。
+var CHANNEL_STATE_TEXT = {
+  unauthorized: '待授权', authorizing: '授权中', authorized: '已授权',
+  denied: '已拒绝', expired: '已过期'
+};
+
 /** 判断是否为体验模式 mock openid（§7.6.1，前缀 mock-openid-）。 */
 function isMockOpenid(id) { return typeof id === 'string' && id.indexOf('mock-openid-') === 0; }
 
@@ -43,7 +74,16 @@ Page({
     favoriteCount: 0,
     couponCount: 0,
     // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
-    loadState: 'ready'
+    loadState: 'ready',
+    // A线 §8.1 手机号绑定：'none' | 'bound' | 'auth_required' | 'failed'
+    phoneState: 'auth_required',
+    phoneMask: '',
+    // A线 §8.2 渠道授权状态（服务端驱动，默认降级）
+    channels: [],
+    channelsState: 'loading', // loading | ready | degraded
+    // A线 §8.3 定位授权引导
+    locationConsent: false,
+    locationText: '定位暂不可用'
   },
 
   onLoad: function () {
@@ -62,7 +102,131 @@ Page({
     if (app && app.globalData && app.globalData.openid) {
       const id = app.globalData.openid;
       this.setData({ openid: id, openidMask: maskOpenid(id), isMock: isMockOpenid(id), loggedIn: true });
+      this.loadProfile(id);
     }
+  },
+
+  // §8.1 用户资料聚合 + §8.2 渠道状态：统一走服务端，失败降级，绝不伪造。
+  loadProfile: function (openid) {
+    const self = this;
+    const svc = providersSvc();
+    if (!svc) {
+      // 后端未就绪：渠道一律「暂无数据/待授权」降级，不伪造授权状态。
+      self._degradeChannels();
+      return;
+    }
+    this.setData({ channelsState: 'loading' });
+    Promise.resolve(svc.getChannelAuthState(openid)).then(function (res) {
+      if (!res || res.degraded) { self._degradeChannels(); return; }
+      const raw = Array.isArray(res.list) ? res.list : [];
+      const channels = raw.map(function (c) {
+        const state = CHANNEL_STATE_TEXT[c.state] ? c.state : 'unauthorized';
+        return {
+          platform: c.platform,
+          label: PLATFORM_LABELS[c.platform] || c.platform || '未知渠道',
+          state: state,
+          stateText: CHANNEL_STATE_TEXT[state],
+          authorizedAt: c.authorizedAt || ''
+        };
+      });
+      self.setData({ channels: channels, channelsState: 'ready' });
+    }).catch(function () { self._degradeChannels(); });
+  },
+
+  _degradeChannels: function () {
+    const list = Object.keys(PLATFORM_LABELS).map(function (p) {
+      return { platform: p, label: PLATFORM_LABELS[p], state: 'unauthorized', stateText: '待授权', authorizedAt: '' };
+    });
+    this.setData({ channels: list, channelsState: 'degraded' });
+  },
+
+  // §8.1 手机号授权：拿到 code 调 auth.getPhone(code)，按 state 展示，绝不显示假手机号。
+  onGetPhone: function (e) {
+    const self = this;
+    const detail = e && e.detail;
+    if (!detail || detail.errMsg && detail.errMsg.indexOf('deny') >= 0) {
+      this.setData({ phoneState: 'auth_required', phoneMask: '' });
+      toast('需完成微信认证后授权手机号');
+      return;
+    }
+    const code = detail.code || detail.encryptedData || '';
+    if (!code) {
+      this.setData({ phoneState: 'auth_required', phoneMask: '' });
+      toast('未获取到手机号凭证，需完成微信认证');
+      return;
+    }
+    const a = authSvc();
+    if (!a) {
+      // auth.getPhone 未落地：一律 auth_required，绝不生成假手机号。
+      this.setData({ phoneState: 'auth_required', phoneMask: '' });
+      toast('需完成微信认证后绑定手机号');
+      return;
+    }
+    Promise.resolve(a.getPhone(code)).then(function (r) {
+      const state = r && r.state;
+      if (state === 'bound') {
+        self.setData({ phoneState: 'bound', phoneMask: (r && r.phoneMask) || '' });
+      } else {
+        // auth_required / failed / 未知，一律不展示假手机号。
+        self.setData({ phoneState: 'auth_required', phoneMask: '' });
+        toast('需完成微信认证');
+      }
+    }).catch(function () {
+      self.setData({ phoneState: 'auth_required', phoneMask: '' });
+      toast('手机号绑定失败，需完成微信认证');
+    });
+  },
+
+  // §8.2 去授权：走 providers 状态机发起，未就绪显示降级提示，不伪造授权。
+  onChannelAuth: function (e) {
+    const self = this;
+    const platform = e && e.currentTarget && e.currentTarget.dataset.platform;
+    if (!platform) return;
+    const svc = providersSvc();
+    const openid = (app && app.globalData && app.globalData.openid) || this.data.openid;
+    if (!svc || typeof svc.startChannelAuth !== 'function') {
+      toast('渠道授权暂不可用，请稍后再试');
+      return;
+    }
+    Promise.resolve(svc.startChannelAuth(openid, platform)).then(function (r) {
+      if (r && r.degraded) { toast('渠道授权暂不可用，请稍后再试'); return; }
+      if (r && r.authUrl) {
+        // 仅展示后端返回的授权地址/说明，前端不持有凭据。
+        wx.showModal({ title: '去授权', content: r.message || ('请前往 ' + (PLATFORM_LABELS[platform] || platform) + ' 完成授权：' + r.authUrl), showCancel: false });
+      } else {
+        toast((r && r.message) || '渠道授权引导暂不可用');
+      }
+    }).catch(function () { toast('渠道授权暂不可用，请稍后再试'); });
+  },
+
+  // §8.3 定位授权引导：走 location 服务真实定位，失败降级，绝不伪造地址。
+  onLocationAuth: function () {
+    const svc = locationSvc();
+    if (!svc) {
+      this.setData({ locationText: '定位暂不可用', locationConsent: false });
+      toast('定位暂不可用');
+      return;
+    }
+    const self = this;
+    Promise.resolve(svc.getPosition()).then(function (pos) {
+      if (!pos || pos.denied) {
+        self.setData({ locationText: '定位暂不可用', locationConsent: false });
+        toast('定位授权未开启');
+        return;
+      }
+      self.setData({ locationConsent: true });
+      if (typeof svc.resolveLocation === 'function') {
+        return Promise.resolve(svc.resolveLocation(pos)).then(function (r) {
+          if (r && !r.degraded && (r.address || r.city || r.district)) {
+            self.setData({ locationText: r.address || r.city || r.district });
+          } else {
+            self.setData({ locationText: '定位暂不可用' });
+          }
+        });
+      }
+    }).catch(function () {
+      self.setData({ locationText: '定位暂不可用', locationConsent: false });
+    });
   },
 
   refreshCounts: function () {

@@ -39,12 +39,17 @@ Page({
 
   load: function (done) {
     const self = this;
+    // P2-2 竞态序号：onLoad/onShow/下拉刷新可能并发触发，只接受最后一次请求的结果。
+    const seq = (this._seq || 0) + 1;
+    this._seq = seq;
     this.setData({ loading: true, loadState: 'loading' });
     auth.getOpenid().then(function (openid) {
+      if (seq !== self._seq) return; // P2-2：过期响应，丢弃
       return Promise.all([
         call('getPriceWatchList', { openid: openid }),
         call('getMerchants', { limit: 100, offset: 0 }).catch(function () { return { list: [] }; })
       ]).then(function (arr) {
+        if (seq !== self._seq) return; // P2-2：过期响应，丢弃
         const watches = (arr[0] && arr[0].list) || [];
         const merchants = ((arr[1] && arr[1].list) || []);
         const nameMap = {};
@@ -66,6 +71,7 @@ Page({
         if (done) done();
       });
     }).catch(function (err) {
+      if (seq !== self._seq) return; // P2-2：过期响应，丢弃
       self.setData({ loading: false, loadState: 'error' });
       toast((err && err.message) || '降价提醒加载失败');
       if (done) done();

@@ -1,10 +1,10 @@
 /* pages/reason/reason.wxss */
 .reason-page { padding-top: 20rpx; }
 .head .muted { margin-top: 8rpx; }
-.reason-row { display: flex; align-items: center; gap: 14rpx; padding: 12rpx 0; font-size: 28rpx; }
-.dot { color: #fff; background: var(--primary); width: 36rpx; height: 36rpx; line-height: 36rpx; text-align: center; border-radius: 50%; font-size: 22rpx; flex-shrink: 0; }
+.reason-row { display: flex; align-items: center; gap: 14rpx; padding: 12rpx 0; font-size: var(--text-sm); }
+.dot { color: var(--card); background: var(--primary); width: 36rpx; height: 36rpx; line-height: 36rpx; text-align: center; border-radius: 50%; font-size: var(--text-xs); flex-shrink: 0; }
 /* R2 §7.8：字号/颜色/间距引用令牌；主题色 var(--primary-*)，不用硬编码 */
-.conclusion { font-size: 30rpx; font-weight: 600; color: var(--primary-700); margin-bottom: var(--space-1); }
+.conclusion { font-size: var(--text-md); font-weight: 600; color: var(--primary-700); margin-bottom: var(--space-1); }
 .warn { font-size: var(--text-xs); color: var(--primary-700); margin-top: 10rpx; }
 .link { font-size: var(--text-xs); color: var(--primary); margin-top: var(--space-2); }
 /* R2 §7.8：触控区 ≥88rpx；正文/小字用 --ink-2，主题色引用令牌 */

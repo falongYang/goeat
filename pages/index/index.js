@@ -24,6 +24,17 @@ function toast(title) {
   wx.showToast({ title: String(title || '操作失败').slice(0, 20), icon: 'none' });
 }
 
+// A线/§8.3：定位统一走 services/location.js（getPosition + resolveLocation）。
+// 服务未落地或失败一律降级「定位暂不可用」，绝不伪造真实地址。
+function locationSvc() {
+  try {
+    var s = require('../../services/location.js');
+    return s && typeof s.getPosition === 'function' ? s : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 /* ---------- 埋点 / 跳转 / 加权（v1.4 R4 FP-26、§7.7） ---------- */
 // 埋点失败静默、不阻断业务（§7.7）。alias 为白名单内的语义等价事件：
 // 任务给定的 filter_change / tools_open 不在当前 14 事件白名单，直接上报会被静默丢弃；
@@ -132,7 +143,9 @@ const CATEGORIES = ['全部', '烧烤', '中餐', '面', '小吃', '快餐'];
 
 Page({
   data: {
-    location: '北京·石景山区',
+    // A线：默认降级态，不伪造真实地址；真实定位成功后才替换。
+    location: '定位暂不可用',
+    locationState: 'loading', // loading | ready | denied | error
     scenes: SCENES,
     scene: SCENES[0],
     categories: CATEGORIES,
@@ -156,6 +169,45 @@ Page({
     }
     trackEvent('app_launch', { page: 'index' });
     this.loadWeather();
+    this.loadLocation();
+  },
+
+  // A线/§8.3：真实定位 → 逆地理解析；任何失败降级「定位暂不可用」，绝不伪造地址。
+  loadLocation: function () {
+    const self = this;
+    const svc = locationSvc();
+    this.setData({ locationState: 'loading' });
+    if (!svc) {
+      this.setData({ location: '定位暂不可用', locationState: 'error' });
+      return;
+    }
+    Promise.resolve(svc.getPosition()).then(function (pos) {
+      if (!pos || pos.denied) {
+        self.setData({ location: '定位暂不可用', locationState: 'denied' });
+        return;
+      }
+      if (typeof svc.resolveLocation !== 'function') {
+        // 只有坐标拿不到地址时也不伪造：显示坐标降级态。
+        self.setData({ location: '定位暂不可用', locationState: 'error' });
+        return;
+      }
+      return Promise.resolve(svc.resolveLocation(pos)).then(function (r) {
+        if (r && r.degraded) {
+          self.setData({ location: '定位暂不可用', locationState: 'error' });
+          return;
+        }
+        if (r && (r.address || r.city || r.district)) {
+          self.setData({
+            location: r.address || r.city || r.district,
+            locationState: 'ready'
+          });
+        } else {
+          self.setData({ location: '定位暂不可用', locationState: 'error' });
+        }
+      });
+    }).catch(function () {
+      self.setData({ location: '定位暂不可用', locationState: 'error' });
+    });
   },
 
   onShow: function () {
@@ -267,14 +319,24 @@ Page({
     nav.toMerchantList(); // tabBar 页由 nav 内部走 switchTab
   },
 
-  /* ---------- 定位条 affordance（修复假按钮） ---------- */
+  /* ---------- 定位条：A线接真实定位，点击重新获取 ---------- */
   onLocationTap: function () {
-    toast('定位功能开发中，当前为演示位置');
+    this.loadLocation();
+    toast('正在重新定位…');
   },
 
   onToolsTap: function () {
     trackEvent('tools_open', { entry: 'locbar' }, 'share_click');
-    if (!navCall('toShare')) toast('聚会工具箱即将上线');
+    // P1-1：带转盘结果 id 进分享页，避免 share?id= 空态。
+    // 优先用本页 activeMerchant，页面重载后回退到 app.globalData.activeMerchant。
+    var m = this.data.activeMerchant ||
+      (app && app.globalData && app.globalData.activeMerchant);
+    var id = m && m.id;
+    if (!id) {
+      toast('请先转一次转盘，再使用聚会工具箱');
+      return;
+    }
+    if (!navCall('toShare', id)) toast('聚会工具箱即将上线');
   },
 
   onSearchTap: function () {
@@ -411,6 +473,8 @@ Page({
     const self = this;
     if (!merchant) return;
     this.setData({ activeMerchant: merchant });
+    // P1-1：转盘结果同步到 globalData，页面重载后聚会工具箱入口仍拿到商家 id。
+    if (app && app.globalData) app.globalData.activeMerchant = merchant;
     auth.getOpenid().then(function (openid) {
       return call('recordHistory', {
         openid: openid,

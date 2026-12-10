@@ -3,42 +3,42 @@
 .index-page { padding: 0 24rpx 40rpx; padding-top: calc(24rpx + env(safe-area-inset-top)); }
 
 .locbar { display: flex; align-items: center; justify-content: space-between; padding: 12rpx 0 16rpx; }
-.loc { font-size: 28rpx; font-weight: 600; }
-.arrow { font-size: 22rpx; color: #9BA3AF; }
+.loc { font-size: var(--text-sm); font-weight: 600; }
+.arrow { font-size: var(--text-sm); color: var(--ink-3); }
 .loc-tools { display: flex; align-items: center; gap: 12rpx; }
-.toolbox { font-size: 22rpx; color: var(--primary); background: rgba(255,107,53,.1); border-radius: 24rpx; padding: 6rpx 16rpx; }
-.search { font-size: 28rpx; }
+.toolbox { font-size: var(--text-sm); color: var(--primary); background: var(--primary-50); border-radius: 24rpx; padding: 6rpx 16rpx; }
+.search { font-size: var(--text-sm); }
 
 .hero { padding: 10rpx 0 18rpx; }
-.hero .h1 { font-size: 48rpx; letter-spacing: 2rpx; }
+.hero .h1 { font-size: var(--text-xl); letter-spacing: 2rpx; }
 
 .scenes, .chips { white-space: nowrap; margin-bottom: 16rpx; }
-.scene, .chip { display: inline-block; padding: 12rpx 28rpx; margin-right: 14rpx; border-radius: 32rpx; font-size: 26rpx; background: #fff; color: var(--ink-2); }
-.scene.active { background: var(--primary); color: #fff; font-weight: 600; }
-.chip { padding: 10rpx 24rpx; font-size: 24rpx; border: 1rpx solid var(--line); }
-.chip.active { background: rgba(255,107,53,.12); color: var(--primary); border-color: var(--primary); font-weight: 600; }
+.scene, .chip { display: inline-block; padding: 12rpx 28rpx; margin-right: 14rpx; border-radius: 32rpx; font-size: var(--text-sm); background: var(--card); color: var(--ink-2); }
+.scene.active { background: var(--primary); color: var(--card); font-weight: 600; }
+.chip { padding: 10rpx 24rpx; font-size: var(--text-sm); border: 1rpx solid var(--line); }
+.chip.active { background: var(--primary-50); color: var(--primary); border-color: var(--primary); font-weight: 600; }
 
 .wheel-area { position: relative; width: 600rpx; height: 600rpx; margin: 8rpx auto 24rpx; }
 .wheel-canvas { width: 100%; height: 100%; display: block; }
 .pointer { position: absolute; top: -6rpx; left: 50%; transform: translateX(-50%); z-index: 5; width: 0; height: 0; border-left: 18rpx solid transparent; border-right: 18rpx solid transparent; border-top: 36rpx solid var(--primary); filter: drop-shadow(0 2rpx 2rpx rgba(0,0,0,.15)); }
-.go { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 132rpx; height: 132rpx; line-height: 132rpx; text-align: center; border-radius: 50%; background: var(--primary); color: #fff; font-size: 38rpx; font-weight: 800; border: 8rpx solid #fff; box-shadow: 0 6rpx 20rpx rgba(255,107,53,.3); z-index: 4; }
+.go { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 132rpx; height: 132rpx; line-height: 132rpx; text-align: center; border-radius: 50%; background: var(--primary); color: var(--card); font-size: var(--text-lg); font-weight: 800; border: 8rpx solid var(--card); box-shadow: 0 6rpx 20rpx var(--primary); z-index: 4; }
 
 .spin-btn { margin-top: 8rpx; }
 .cond-card { display: flex; align-items: center; margin-top: 24rpx; }
-.icn { font-size: 40rpx; margin-right: 18rpx; }
+.icn { font-size: var(--text-lg); margin-right: 18rpx; }
 .cond-txt { flex: 1; }
-.chev { color: #9BA3AF; font-size: 26rpx; }
+.chev { color: var(--ink-3); font-size: var(--text-sm); }
 
-.weather { margin-top: 10rpx; text-align: center; font-size: 24rpx; color: var(--ink-2); }
+.weather { margin-top: 10rpx; text-align: center; font-size: var(--text-sm); color: var(--ink-2); }
 .quick-links { display: flex; justify-content: center; gap: 32rpx; margin-top: 24rpx; }
-.quick { font-size: 24rpx; color: var(--primary); }
+.quick { font-size: var(--text-sm); color: var(--primary); }
 
 /* v1.3 转盘三态浮层 */
 .wheel-state {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   z-index: 6; width: 76%; padding: 30rpx 20rpx; border-radius: 24rpx;
-  background: rgba(255,247,240,.92); text-align: center; color: var(--ink-2);
+  background: var(--bg); text-align: center; color: var(--ink-2);
 }
-.wheel-state .state-title { font-size: 30rpx; font-weight: 600; color: var(--ink); }
-.wheel-state .state-desc { font-size: 24rpx; margin-top: 10rpx; }
-.wheel-state .state-retry { display: inline-block; margin-top: 20rpx; padding: 12rpx 40rpx; background: var(--primary); color: #fff; border-radius: 40rpx; font-size: 26rpx; }
+.wheel-state .state-title { font-size: var(--text-md); font-weight: 600; color: var(--ink); }
+.wheel-state .state-desc { font-size: var(--text-sm); margin-top: 10rpx; }
+.wheel-state .state-retry { display: inline-block; margin-top: 20rpx; padding: 12rpx 40rpx; background: var(--primary); color: var(--card); border-radius: 40rpx; font-size: var(--text-sm); }

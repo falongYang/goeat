@@ -23,7 +23,7 @@
 
   <view class="card group">
     <view class="row between"><view class="h2">搜索半径</view><view class="val">{{radius}} km</view></view>
-    <slider min="1" max="10" step="1" value="{{radius}}" bindchange="onRadius" activeColor="#FF6B35" />
+    <slider min="1" max="10" step="1" value="{{radius}}" bindchange="onRadius" activeColor="var(--primary)" />
   </view>
 
   <view class="card group">

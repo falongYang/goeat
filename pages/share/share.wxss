@@ -34,3 +34,9 @@
   font-size: var(--text-md); color: var(--primary);
   background: var(--card); border: 2rpx solid var(--primary);
 }
+
+/* P2-1：离屏海报画布——必须真实渲染（不可 display:none / visibility:hidden），移到可视区外 */
+.poster-canvas {
+  position: fixed; left: -9999rpx; top: 0;
+  width: 600rpx; height: 900rpx;
+}

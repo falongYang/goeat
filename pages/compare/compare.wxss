@@ -5,28 +5,28 @@
 .alert { border-radius: 16rpx; padding: var(--space-2) 20rpx; font-size: var(--text-xs); margin-bottom: var(--space-2); }
 .alert.stale { background: var(--primary-50); color: var(--primary-700); }
 .best-card { text-align: center; background: linear-gradient(135deg, var(--bg), var(--card)); }
-.badge { display: inline-block; background: var(--color-gold); color: #fff; font-size: var(--text-md); font-weight: 800; border-radius: 40rpx; padding: 12rpx 36rpx; }
+.badge { display: inline-block; background: var(--color-gold); color: var(--card); font-size: var(--text-md); font-weight: 800; border-radius: 40rpx; padding: 12rpx 36rpx; }
 .ledger { display: flex; margin-top: var(--space-3); }
 .ledger-item { flex: 1; }
-.ledger-item .num { font-size: 36rpx; font-weight: 700; color: var(--primary); }
+.ledger-item .num { font-size: var(--text-lg); font-weight: 700; color: var(--primary); }
 .ledger-item .muted { font-size: var(--text-xs); }
 .quote-row { display: flex; align-items: center; gap: var(--space-2); padding: 18rpx 0; border-bottom: 1rpx solid var(--line); }
 .quote-row:last-child { border-bottom: none; }
-.ch { width: 130rpx; text-align: center; color: #fff; font-size: var(--text-xs); border-radius: 12rpx; padding: 10rpx 0; flex-shrink: 0; }
+.ch { width: 130rpx; text-align: center; color: var(--card); font-size: var(--text-xs); border-radius: 12rpx; padding: 10rpx 0; flex-shrink: 0; }
 /* 渠道品牌色：仅作标签背景（非正文），保留语义差异，其余主题色改令牌 */
 .ch.dp { background: var(--primary); } .ch.mt { background: var(--color-gold); } .ch.tb { background: var(--color-trust); } .ch.dy { background: var(--ink); } .ch.ks { background: var(--primary-2); }
 .qinfo { flex: 1; }
-.pname { font-size: 26rpx; }
+.pname { font-size: var(--text-sm); }
 .qinfo .muted { font-size: var(--text-xs); }
 .qprice { text-align: right; }
-.after { font-size: 30rpx; font-weight: 700; color: var(--primary-700); }
-.star { font-size: 20rpx; color: var(--color-gold); }
-.check { font-size: 20rpx; color: var(--ink-2); }
+.after { font-size: var(--text-md); font-weight: 700; color: var(--primary-700); }
+.star { font-size: var(--text-xs); color: var(--color-gold); }
+.check { font-size: var(--text-xs); color: var(--ink-2); }
 /* R4 §7.5：降价提醒订阅按钮，触控区 ≥88rpx */
 .watch-btn {
   display: flex; align-items: center; justify-content: center;
   min-height: 88rpx; margin-top: var(--space-3);
-  border-radius: 44rpx; background: var(--primary); color: #fff;
+  border-radius: 44rpx; background: var(--primary); color: var(--card);
   font-size: var(--text-sm); font-weight: 700;
 }
 .state-retry { min-height: 88rpx; display: inline-flex; align-items: center; justify-content: center; }

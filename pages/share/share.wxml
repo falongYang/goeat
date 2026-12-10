@@ -42,5 +42,8 @@
       <view class="btn btn-primary" bindtap="onSavePoster">保存海报</view>
       <view class="btn btn-ghost" bindtap="onBack">返回</view>
     </view>
+
+    <!-- P2-1：Canvas 2D 离屏海报画布，用于真实绘制并保存到相册（不能 display:none） -->
+    <canvas type="2d" id="posterCanvas" class="poster-canvas"></canvas>
   </block>
 </view>

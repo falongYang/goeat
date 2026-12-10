@@ -46,6 +46,51 @@ const HANDLERS = {
   checkContent: 'checkContent',
   getPriceWatchList: 'getPriceWatchList',
   getAnalytics: 'getAnalytics',
+  // §8.5 新增 7 个（v2.0，A 线；签名冻结）
+  getPhoneNumber: 'getPhoneNumber',
+  bindPhone: 'bindPhone',
+  getProfile: 'getProfile',
+  channelAuthState: 'channelAuthState',
+  startChannelAuth: 'startChannelAuth',
+  reverseGeocode: 'reverseGeocode',
+  merchantProxy: 'merchantProxy',
+};
+
+/**
+ * P2-6：每个 handler 冷启动前需回填的 store 列表。
+ * 入口模板会先 `await hydrateStores([...])`（幂等、失败静默），
+ * 确保云写穿的跨冷启动数据在业务读写前可见。
+ */
+const HYDRATE_STORES = {
+  getMerchants: [],
+  getWeather: [],
+  recordHistory: ['historyStore'],
+  getRecommend: ['favoriteStore', 'historyStore'],
+  toggleFavorite: ['favoriteStore'],
+  comparePrices: ['priceCache'],
+  claimCoupons: ['claimStore'],
+  invalidatePriceCache: ['priceCache'],
+  watchPrice: ['watchStore'],
+  upsertMerchantProfile: ['entityStore', 'claimRequestStore'],
+  claimMerchant: ['entityStore', 'claimRequestStore'],
+  bindPlatformEntry: ['entityStore', 'claimRequestStore'],
+  listMergeCandidates: ['entityStore', 'mergeDecisionStore'],
+  resolveMerge: ['entityStore', 'mergeDecisionStore'],
+  splitEntity: ['entityStore'],
+  searchMerchants: [],
+  getFavorites: ['favoriteStore'],
+  trackEvent: ['analyticsStore'],
+  checkContent: [],
+  getPriceWatchList: ['watchStore'],
+  getAnalytics: ['analyticsStore'],
+  // v2.0
+  getPhoneNumber: [],
+  bindPhone: ['phoneStore'],
+  getProfile: ['phoneStore', 'channelAuthStore', 'consentStore'],
+  channelAuthState: ['channelAuthStore'],
+  startChannelAuth: ['channelAuthStore'],
+  reverseGeocode: [],
+  merchantProxy: [],
 };
 
 const PACKAGE_JSON = `${JSON.stringify({
@@ -69,6 +114,8 @@ ${runtimeBody}
 // 云函数入口
 // ---------------------------------------------------------------------------
 exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
+  // P2-6：冷启动回填所需 store（幂等、失败静默），确保云写入跨冷启动可见。
+  await hydrateStores(${JSON.stringify(HYDRATE_STORES[name] || [])});
   return wrap(async (params) => ${HANDLERS[name]}(params), event);
 };
 `;
@@ -122,7 +169,7 @@ exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
 `;
 }
 
-// 全部 22 个云函数：21 个走共享运行时 wrap（原 15 + §7.2 新增 6），getOpenid 走专用入口。
+// 全部 29 个云函数：28 个走共享运行时 wrap（原 15 + §7.2 新增 6 + §8.5 新增 7），getOpenid 走专用入口。
 const ALL_FUNCTIONS = Object.keys(HANDLERS).concat(['getOpenid']);
 const SPECIAL_BUILDERS = { getOpenid: buildGetOpenidIndex };
 
