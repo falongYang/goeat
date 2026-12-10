@@ -19,15 +19,15 @@
         <view class="h2">手机号</view>
         <view class="muted">
           <block wx:if="{{phoneState === 'bound' && phoneMask}}">{{phoneMask}}</block>
-          <block wx:elif="{{phoneState === 'auth_required'}}">需完成微信认证后绑定</block>
-          <block wx:else>未绑定</block>
+          <block wx:else>未绑定，点击右侧授权手机号</block>
         </view>
       </view>
       <button wx:if="{{phoneState !== 'bound'}}" class="auth-btn"
-              open-type="getPhoneNumber" bindgetphonenumber="onGetPhone"
-              disabled="{{phoneState === 'auth_required'}}">去绑定</button>
+              open-type="getPhoneNumber" bindgetphonenumber="onGetPhone">去绑定</button>
       <text wx:else class="bound-tag">已绑定</text>
     </view>
+    <!-- 临时绑定诊断（仅字段结构，无凭证 value；确诊后移除） -->
+    <view wx:if="{{phoneDiag}}" class="phone-diag">{{phoneDiag}}</view>
   </view>
 
   <!-- v1.3 §6.3 未登录引导态（空态提示 + 授权引导） -->

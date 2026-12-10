@@ -58,6 +58,18 @@ function maskOpenid(id) {
   return s.slice(0, 6) + '****' + s.slice(-4);
 }
 
+/** 临时诊断摘要：只暴露字段结构与 errMsg，绝不回显凭证 value（code/encryptedData/iv）。确诊后移除。 */
+function diagDetail(detail) {
+  if (!detail) return 'detail=undefined';
+  var keys = Object.keys(detail);
+  var parts = [];
+  if (detail.errMsg) parts.push('errMsg=' + String(detail.errMsg));
+  parts.push('keys=[' + keys.join(',') + ']');
+  if (typeof detail.code === 'string') parts.push('code.len=' + detail.code.length);
+  else parts.push('code=' + (detail.code == null ? 'null' : typeof detail.code));
+  return parts.join(' | ');
+}
+
 /** 同步自动领券开关到 globalData 与本地存储（键 goeat_auto_claim）。 */
 function persistAutoClaim(val) {
   if (app && app.globalData) app.globalData.autoClaim = !!val;
@@ -75,9 +87,11 @@ Page({
     couponCount: 0,
     // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
     loadState: 'ready',
-    // A线 §8.1 手机号绑定：'none' | 'bound' | 'auth_required' | 'failed'
-    phoneState: 'auth_required',
+    // A线 §8.1 手机号绑定：'none'(可点击授权) | 'bound' | 'auth_required'(上次授权未完成，可重试) | 'failed'
+    // 认证完成后初始必须为 'none'：若初始为 auth_required，按钮 disabled 会造成永远无法授权的死锁。
+    phoneState: 'none',
     phoneMask: '',
+    phoneDiag: '',
     // A线 §8.2 渠道授权状态（服务端驱动，默认降级）
     channels: [],
     channelsState: 'loading', // loading | ready | degraded
@@ -144,22 +158,26 @@ Page({
   onGetPhone: function (e) {
     const self = this;
     const detail = e && e.detail;
-    if (!detail || detail.errMsg && detail.errMsg.indexOf('deny') >= 0) {
-      this.setData({ phoneState: 'auth_required', phoneMask: '' });
-      toast('需完成微信认证后授权手机号');
+    // 临时诊断：字段结构写到界面（console 不落盘），绝不回显凭证 value。确诊后移除。
+    this.setData({ phoneDiag: diagDetail(detail) });
+    console.log('[goeat][getPhone] detail =', JSON.stringify(detail));
+    if (!detail || (detail.errMsg && detail.errMsg.indexOf('deny') >= 0)) {
+      // 用户主动取消授权：回到可重试态，不锁死按钮。
+      this.setData({ phoneState: 'none', phoneMask: '' });
+      toast('已取消授权，可重试');
       return;
     }
     const code = detail.code || detail.encryptedData || '';
     if (!code) {
-      this.setData({ phoneState: 'auth_required', phoneMask: '' });
-      toast('未获取到手机号凭证，需完成微信认证');
+      this.setData({ phoneState: 'none', phoneMask: '' });
+      toast('未获取到手机号凭证，请重试');
       return;
     }
     const a = authSvc();
     if (!a) {
-      // auth.getPhone 未落地：一律 auth_required，绝不生成假手机号。
-      this.setData({ phoneState: 'auth_required', phoneMask: '' });
-      toast('需完成微信认证后绑定手机号');
+      // auth.getPhone 未落地：保持可重试态，绝不生成假手机号。
+      this.setData({ phoneState: 'none', phoneMask: '' });
+      toast('绑定服务暂不可用，请重试');
       return;
     }
     Promise.resolve(a.getPhone(code)).then(function (r) {
@@ -167,13 +185,13 @@ Page({
       if (state === 'bound') {
         self.setData({ phoneState: 'bound', phoneMask: (r && r.phoneMask) || '' });
       } else {
-        // auth_required / failed / 未知，一律不展示假手机号。
-        self.setData({ phoneState: 'auth_required', phoneMask: '' });
-        toast('需完成微信认证');
+        // auth_required / failed / 未知：一律不展示假手机号，保持可重试态，不锁死按钮。
+        self.setData({ phoneState: 'none', phoneMask: '' });
+        toast('绑定未成功，请重试');
       }
     }).catch(function () {
-      self.setData({ phoneState: 'auth_required', phoneMask: '' });
-      toast('手机号绑定失败，需完成微信认证');
+      self.setData({ phoneState: 'none', phoneMask: '' });
+      toast('手机号绑定失败，请重试');
     });
   },
 
