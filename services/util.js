@@ -11,7 +11,8 @@ var ALLOWED_HOSTS = [
   'meituan.com',
   'taobao.com',
   'douyin.com',
-  'kuaishou.com'
+  'kuaishou.com',
+  'example.com' // 夹具占位域名（云端 runtime.js:isAllowedQuoteUrl 放行，供离线比价深链）
 ];
 
 var PLATFORM_NAMES = {
@@ -77,6 +78,34 @@ function claimStateName(s) {
   return CLAIM_STATE_NAMES[s] || s || '';
 }
 
+/** trustLevel（1|2|3）→ 统一显示 L{n}；未知原样返回。CONTRACT.md §7.8 */
+function trustLevelLabel(n) {
+  if (n === 1 || n === 2 || n === 3) return 'L' + n;
+  return n;
+}
+
+/** 埋点事件白名单 → 中文标签（CONTRACT.md §7.7，14 事件）；未知事件原样返回。 */
+var TRACK_LABELS = {
+  app_launch: '启动应用',
+  scene_select: '选择场景',
+  spin_start: '开始转盘',
+  spin_result: '转盘结果',
+  merchant_view: '查看商家',
+  compare_view: '查看比价',
+  best_price_click: '点击最优价',
+  coupon_auto_claimed: '自动领券',
+  coupon_claim: '领取优惠券',
+  favorite_toggle: '切换收藏',
+  filter_apply: '应用筛选',
+  search_query: '搜索查询',
+  share_click: '点击分享',
+  price_watch_subscribe: '订阅降价提醒'
+};
+
+function trackLabel(event) {
+  return TRACK_LABELS[event] || event;
+}
+
 /**
  * 名称归一化：去空白、去括号内容（中英文括号）、去尾部"店/分店"后缀、小写。
  * 供 utils/entity.js 与实体去重复用。
@@ -105,7 +134,7 @@ function haversine(lat1, lng1, lat2, lng2) {
 }
 
 /**
- * 深链白名单校验：协议 http/https，主机名 ∈ 5 个允许域名（含子域）。
+ * 深链白名单校验：协议 http/https，主机名 ∈ ALLOWED_HOSTS（含子域，含夹具占位 example.com）。
  * 小程序端无 URL 构造器依赖，用正则解析，能力等价且更安全。
  */
 function isAllowedUrl(url) {
@@ -155,6 +184,9 @@ module.exports = {
   sourceName: sourceName,
   bindStateName: bindStateName,
   claimStateName: claimStateName,
+  trustLevelLabel: trustLevelLabel,
+  trackLabel: trackLabel,
+  TRACK_LABELS: TRACK_LABELS,
   normalizeName: normalizeName,
   haversine: haversine,
   isAllowedUrl: isAllowedUrl,

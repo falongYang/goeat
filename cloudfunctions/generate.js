@@ -39,6 +39,13 @@ const HANDLERS = {
   listMergeCandidates: 'listMergeCandidates',
   resolveMerge: 'resolveMerge',
   splitEntity: 'splitEntity',
+  // §7.2 新增 6 个（R4）
+  searchMerchants: 'searchMerchants',
+  getFavorites: 'getFavorites',
+  trackEvent: 'trackEvent',
+  checkContent: 'checkContent',
+  getPriceWatchList: 'getPriceWatchList',
+  getAnalytics: 'getAnalytics',
 };
 
 const PACKAGE_JSON = `${JSON.stringify({
@@ -115,7 +122,7 @@ exports.main = async (event = {}, context = /* istanbul ignore next */ {}) => {
 `;
 }
 
-// 全部 16 个云函数：15 个走共享运行时 wrap，getOpenid 走专用入口。
+// 全部 22 个云函数：21 个走共享运行时 wrap（原 15 + §7.2 新增 6），getOpenid 走专用入口。
 const ALL_FUNCTIONS = Object.keys(HANDLERS).concat(['getOpenid']);
 const SPECIAL_BUILDERS = { getOpenid: buildGetOpenidIndex };
 

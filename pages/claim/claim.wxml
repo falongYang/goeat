@@ -6,6 +6,13 @@
     <view class="muted intro-desc">认领后由平台审核，审核通过即可维护门店资料并绑定第三方平台入口；凭证仅用于核验，脱敏保存。</view>
   </view>
 
+  <!-- 身份三态（CONTRACT §6.3）：非阻塞横幅，不遮挡表单 -->
+  <view wx:if="{{authState === 'loading'}}" class="auth-banner muted">正在获取身份…</view>
+  <view wx:elif="{{authState === 'error'}}" class="auth-banner auth-error">
+    <text>身份获取失败，请重试</text>
+    <text class="auth-retry" bindtap="onRetryIdentity">重试</text>
+  </view>
+
   <!-- 认领表单 -->
   <view class="card">
     <view class="h2 sec-title">① 认领商家</view>

@@ -15,8 +15,16 @@ const nav = require('../../../services/nav.js');
 function util() {
   try { return require('../../../services/util.js') || {}; } catch (e) { return {}; }
 }
-function label(u, fn, fallback) {
-  return typeof u[fn] === 'function' ? u[fn] : fallback;
+// R4 §7.8：枚举统一走 services/util.js 单一实现，不再本地翻译、不再英文原样回落。
+function label(u, fn, v) {
+  return typeof u[fn] === 'function' ? u[fn](v) : v;
+}
+// R4 §7.7：埋点统一走 services/track.js，try/catch 兼容、失败不阻断业务。
+function trackEvent(event, params) {
+  try {
+    const t = require('../../../services/track.js');
+    if (t && typeof t.track === 'function') t.track(event, params || {});
+  } catch (e) { /* 埋点失败静默 */ }
 }
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
@@ -77,20 +85,24 @@ Page({
         return;
       }
       const u = util();
+      const distanceText = typeof u.formatDistance === 'function'
+        ? u.formatDistance(m.distance)
+        : (m.distance >= 1000 ? (m.distance / 1000).toFixed(1) + 'km' : Math.round(m.distance) + 'm');
       const sources = (m.sources || []).map(function (s) {
         return Object.assign({}, s, {
-          platformName: label(u, 'platformName', function (p) { return p; })(s.platform),
-          sourceName: label(u, 'sourceName', function (s0) { return s0; })(s.source)
+          platformName: label(u, 'platformName', s.platform),
+          sourceName: label(u, 'sourceName', s.source),
+          trustLevelLabel: label(u, 'trustLevelLabel', s.trustLevel)
         });
       });
       const bindings = (m.bindings || []).map(function (b) {
         return Object.assign({}, b, {
-          platformName: label(u, 'platformName', function (p) { return p; })(b.platform),
-          bindStateName: label(u, 'bindStateName', function (s) { return s; })(b.bindState)
+          platformName: label(u, 'platformName', b.platform),
+          bindStateName: label(u, 'bindStateName', b.bindState)
         });
       });
       self.setData({
-        merchant: m,
+        merchant: Object.assign({}, m, { distanceText: distanceText }),
         sources: sources,
         bindings: bindings,
         priceSummary: m.priceSummary || null,
@@ -117,6 +129,7 @@ Page({
         if (fav) set[self.merchantId] = true; else delete set[self.merchantId];
         wx.setStorageSync(key, set);
       } catch (e) { /* 本地存储失败不影响主流程 */ }
+      trackEvent('favorite_toggle', { merchantId: self.merchantId, favorited: fav });
       wx.showToast({ title: fav ? '已收藏' : '已取消收藏', icon: 'success' });
     }).catch(function (err) {
       toast((err && err.message) || '收藏失败');

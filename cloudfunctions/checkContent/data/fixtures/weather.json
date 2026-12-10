@@ -1,0 +1,11 @@
+{
+  "code": 0,
+  "data": {
+    "condition": "sunny",
+    "temp": 22,
+    "advice": {
+      "text": "天气超舒服，正适合出门逛逛",
+      "boostCategories": ["烧烤", "公园"]
+    }
+  }
+}

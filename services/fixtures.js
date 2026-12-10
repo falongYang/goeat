@@ -8,7 +8,7 @@
 const merchants = {
   "code": 0,
   "data": {
-    "total": 48,
+    "total": 20,
     "list": [
       {
         "id": "m001",
@@ -890,6 +890,18 @@ const merchantSources = {
         "capturedAt": "2026-12-09T10:12:00Z",
         "trustLevel": 3,
         "mergedInto": null
+      },
+      {
+        "platform": "dianping",
+        "platformMerchantId": "dp-8803",
+        "source": "public_page",
+        "name": "\u897f\u5c71\u4f1a\u53cb\u4e2d\u9910\u5385",
+        "address": "\u77f3\u666f\u5c71\u533a\u897f\u5c71\u5927\u8857 88 \u53f7\u9644 1",
+        "lat": 39.9101,
+        "lng": 116.2103,
+        "capturedAt": "2026-12-09T10:12:30Z",
+        "trustLevel": 3,
+        "mergedInto": null
       }
     ],
     "candidates": [
@@ -923,7 +935,7 @@ const merchantSources = {
       },
       {
         "pairId": "cand-003",
-        "a": "dp-8801",
+        "a": "dp-8803",
         "b": "ks-4403",
         "confidence": 0.78,
         "signals": {

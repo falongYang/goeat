@@ -4,6 +4,7 @@
   <view class="card intro-card">
     <view class="h1">商家来源聚合</view>
     <view class="muted intro-desc">多平台来源经实体解析去重后展示；同名不同址不会自动合并。</view>
+    <view wx:if="{{scopedToMerchant}}" class="muted scope-hint">当前仅展示所选商家的来源（商家 ID：{{merchantId}}）</view>
     <view wx:if="{{showCandidateCount}}" class="muted candidate-hint">待裁决候选数：<text class="candidate-num">{{pendingCandidateCount}}</text>（运营端处理）</view>
   </view>
 
@@ -42,7 +43,7 @@
         <text class="row-primary">{{src.platformLabel}}</text>
         <text class="tag">{{src.sourceText}}</text>
       </view>
-      <view class="muted row-sub">置信等级 T{{src.trustLevel}}<text wx:if="{{src.platformMerchantId}}"> · 来源 ID {{src.platformMerchantId}}</text></view>
+      <view class="muted row-sub">置信等级 {{src.trustLevelText}}<text wx:if="{{src.platformMerchantId}}"> · 来源 ID {{src.platformMerchantId}}</text></view>
     </view>
 
     <!-- 平台入口绑定列表 -->

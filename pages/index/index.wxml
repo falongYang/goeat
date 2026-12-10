@@ -2,10 +2,10 @@
 <view class="page index-page">
   <!-- 定位条（页面顶部首块；真机状态栏由系统绘制，无需模拟） -->
   <view class="locbar">
-    <text class="loc">📍 {{location}} <text class="arrow">▾</text></text>
+    <text class="loc" bindtap="onLocationTap">📍 {{location}} <text class="arrow">▾</text></text>
     <view class="loc-tools">
-      <text class="toolbox">🎉 聚会工具箱</text>
-      <text class="search">🔍</text>
+      <text class="toolbox" bindtap="onToolsTap">🎉 聚会工具箱</text>
+      <text class="search" bindtap="onSearchTap">🔍</text>
     </view>
   </view>
 

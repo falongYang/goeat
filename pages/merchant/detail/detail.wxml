@@ -26,7 +26,7 @@
       <view class="meta">
         <text class="rating">⭐ {{merchant.rating}}</text>
         <text>人均 ¥{{merchant.avgPrice}}</text>
-        <text>{{merchant.distance >= 1000 ? merchant.distance/1000 + 'km' : merchant.distance + 'm'}}</text>
+        <text>{{merchant.distanceText}}</text>
         <text class="status {{merchant.status === '营业中' ? 'open' : ''}}">{{merchant.status}}</text>
       </view>
       <view class="tags">
@@ -58,7 +58,7 @@
           <text class="platform">{{item.platformName}}</text>
           <text class="src">{{item.sourceName}}</text>
         </view>
-        <view class="muted">{{item.name}} · {{item.address}} · 可信度 L{{item.trustLevel}}</view>
+        <view class="muted">{{item.name}} · {{item.address}} · 可信度 {{item.trustLevelLabel}}</view>
       </view>
       <view wx:if="{{!sources.length}}" class="muted">暂无来源记录</view>
     </view>

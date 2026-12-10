@@ -1,0 +1,41 @@
+<!--pages/favorites/favorites.wxml-->
+<view class="page favorites-page">
+  <!-- 三态：loading / empty / error / ready -->
+  <view wx:if="{{loadState === 'loading'}}" class="state-view">
+    <view class="state-emoji">❤️</view>
+    <view class="state-title">加载中…</view>
+    <view class="state-desc">正在读取你的收藏</view>
+  </view>
+
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">加载失败</view>
+    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">💛</view>
+    <view class="state-title">还没有收藏，去逛逛吧</view>
+    <view class="state-desc">看到心仪的商家点个收藏，下次更快找到</view>
+    <view class="state-retry" bindtap="onBrowseTap">去逛逛</view>
+  </view>
+
+  <view wx:else class="fav-list">
+    <view class="section-hd">我收藏的商家 · {{list.length}}</view>
+    <view class="card fav" wx:for="{{list}}" wx:key="id"
+          data-id="{{item.id}}" bindtap="onItemTap">
+      <view class="row between">
+        <view class="fname">{{item.name}}</view>
+        <view class="frating">⭐ {{item.rating}}</view>
+      </view>
+      <view class="row between fmeta">
+        <view class="muted">{{item.category}} · 人均 ¥{{item.avgPrice}}</view>
+        <view class="muted">{{item.distanceText}}</view>
+      </view>
+      <view wx:if="{{item.priceSummary && item.priceSummary.bestPrice > 0}}" class="fbest">
+        💰 券后 ¥{{item.priceSummary.bestPrice}} 起
+      </view>
+    </view>
+  </view>
+</view>

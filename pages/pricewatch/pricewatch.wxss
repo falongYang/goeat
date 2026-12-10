@@ -1,0 +1,16 @@
+/* pages/pricewatch/pricewatch.wxss */
+/* R2 §7.8：主题色引用令牌；正文小字 --ink-2；触控区 ≥88rpx */
+.pricewatch-page { padding-top: var(--space-2); }
+.head { margin-bottom: var(--space-2); }
+.watch-item { padding: var(--space-3); }
+.watch-name { font-size: var(--text-md); font-weight: 700; }
+.watch-state { font-size: var(--text-xs); color: var(--ink-2); background: var(--bg); border-radius: 20rpx; padding: 4rpx 14rpx; }
+.watch-state.on { color: var(--color-save); background: rgba(6,182,164,.1); }
+.watch-item .muted { margin-top: 12rpx; font-size: var(--text-sm); }
+.watch-cancel {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 88rpx; margin-top: var(--space-2);
+  border-radius: 44rpx; border: 1rpx solid var(--line);
+  color: var(--primary-600); font-size: var(--text-sm); font-weight: 600;
+}
+.state-retry { min-height: 88rpx; display: inline-flex; align-items: center; justify-content: center; }

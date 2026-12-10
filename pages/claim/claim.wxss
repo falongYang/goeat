@@ -1,50 +1,71 @@
 /* pages/claim/claim.wxss 商家认领与平台入口绑定 */
-/* 色值以 app.wxss 的 --primary / --bg 为准，橙意决策 */
+/* 设计令牌统一引用 app.wxss（CONTRACT §7.8）；var(--token, 回退值) 兼容令牌缺失场景 */
 /* 本页主按钮与 .input 高度/圆角对齐，避免胖瘦不一（局部覆盖 app.wxss .btn-primary） */
+/* 触控区 ≥88rpx */
 .btn-primary {
-  height: 80rpx; line-height: 80rpx; padding: 0 20rpx;
-  border-radius: 12rpx; font-size: 28rpx; box-sizing: border-box;
+  min-height: 88rpx; line-height: 88rpx; padding: 0 20rpx;
+  border-radius: 12rpx; font-size: var(--text-sm, 28rpx); box-sizing: border-box;
 }
-.intro-card { border-left: 8rpx solid #FF6B35; }
-.intro-desc { display: block; margin-top: 12rpx; line-height: 1.6; }
+.intro-card { border-left: 8rpx solid var(--primary, #FF6B35); }
+.intro-desc { display: block; margin-top: var(--space-2, 16rpx); line-height: 1.6; }
 
-.sec-title { color: #FF6B35; margin-bottom: 8rpx; }
-.sec-desc { display: block; margin-bottom: 16rpx; line-height: 1.6; }
+/* 身份三态横幅（CONTRACT §6.3）：非阻塞提示，正文用 ink-2 保证对比度 */
+.auth-banner {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 88rpx; box-sizing: border-box;
+  margin-bottom: var(--space-2, 16rpx); padding: var(--space-2, 16rpx) 20rpx;
+  background: var(--primary-50, #FFF4ED); border-radius: 12rpx;
+  font-size: var(--text-sm, 28rpx); line-height: 1.6;
+}
+.auth-banner.muted { color: var(--ink-2, #6B7280); }
+.auth-error { color: var(--ink, #1F2430); }
+/* 重试为触控目标，保证 ≥88rpx 可点区 */
+.auth-retry {
+  min-height: 88rpx; line-height: 88rpx; padding: 0 20rpx; margin-left: var(--space-1, 8rpx);
+  color: var(--primary, #FF6B35); font-weight: 600;
+}
+
+.sec-title { color: var(--primary, #FF6B35); margin-bottom: var(--space-1, 8rpx); }
+.sec-desc { display: block; margin-bottom: var(--space-2, 16rpx); line-height: 1.6; }
 
 .form-item { margin-bottom: 20rpx; }
-.label { display: block; font-size: 26rpx; color: #1F2430; font-weight: 600; margin-bottom: 10rpx; }
-.label-opt { color: #9BA3AF; font-weight: 400; font-size: 24rpx; }
+.label { display: block; font-size: var(--text-sm, 28rpx); color: var(--ink, #1F2430); font-weight: 600; margin-bottom: var(--space-1, 8rpx); }
+/* 可选标注为装饰性说明，但为对比度用 ink-2，不用 ink-3 */
+.label-opt { color: var(--ink-2, #6B7280); font-weight: 400; font-size: var(--text-xs, 24rpx); }
 .input {
-  width: 100%; height: 80rpx; line-height: 80rpx;
-  background: #FFF7F0; border: 1rpx solid #F0E6DC; border-radius: 12rpx;
-  padding: 0 20rpx; font-size: 28rpx; color: #1F2430;
+  width: 100%; min-height: 88rpx; line-height: 88rpx;
+  background: var(--bg, #FFF7F0); border: 1rpx solid var(--line, #F0E6DC); border-radius: 12rpx;
+  padding: 0 20rpx; font-size: var(--text-sm, 28rpx); color: var(--ink, #1F2430);
 }
 .picker {
-  height: 80rpx; line-height: 80rpx; padding: 0 20rpx;
-  background: #FFF7F0; border: 1rpx solid #F0E6DC; border-radius: 12rpx;
-  font-size: 28rpx; color: #1F2430;
+  min-height: 88rpx; line-height: 88rpx; padding: 0 20rpx;
+  background: var(--bg, #FFF7F0); border: 1rpx solid var(--line, #F0E6DC); border-radius: 12rpx;
+  font-size: var(--text-sm, 28rpx); color: var(--ink, #1F2430);
 }
-.picker-arrow { float: right; color: #9BA3AF; }
+.picker-arrow { float: right; color: var(--ink-2, #6B7280); }
 
 .result-box {
-  margin-top: 20rpx; padding: 16rpx 20rpx;
-  background: rgba(255,107,53,.08); border-radius: 12rpx;
+  margin-top: 20rpx; padding: var(--space-2, 16rpx) 20rpx;
+  background: var(--primary-50, #FFF4ED); border-radius: 12rpx;
 }
-.result-line { font-size: 26rpx; color: #6B7280; line-height: 1.8; }
-.result-value { color: #FF6B35; font-weight: 600; }
+.result-line { font-size: var(--text-sm, 28rpx); color: var(--ink-2, #6B7280); line-height: 1.8; }
+.result-value { color: var(--primary, #FF6B35); font-weight: 600; }
 .url-line .result-value { word-break: break-all; }
-.hint-line { display: block; margin-top: 10rpx; font-size: 22rpx; line-height: 1.6; }
+.hint-line { display: block; margin-top: var(--space-1, 8rpx); font-size: var(--text-xs, 24rpx); line-height: 1.6; }
+/* 复制链接为触控目标，保证 ≥88rpx */
 .copy-btn {
-  display: inline-block; margin-top: 12rpx; padding: 6rpx 20rpx;
-  border: 1rpx solid #FF6B35; border-radius: 24rpx;
-  color: #FF6B35; font-size: 24rpx;
+  display: inline-flex; align-items: center; min-height: 88rpx; margin-top: 12rpx; padding: 0 20rpx;
+  border: 1rpx solid var(--primary, #FF6B35); border-radius: 24rpx;
+  color: var(--primary, #FF6B35); font-size: var(--text-xs, 24rpx);
 }
 
+/* 入口按钮为触控目标，保证 ≥88rpx */
 .link-entry {
-  margin-top: 8rpx; background: #FFFFFF; color: #FF6B35;
-  border: 1rpx solid #FF6B35; border-radius: 20rpx;
-  font-size: 30rpx; font-weight: 600; padding: 20rpx;
+  margin-top: var(--space-1, 8rpx); min-height: 88rpx; line-height: 88rpx;
+  background: var(--card, #FFFFFF); color: var(--primary, #FF6B35);
+  border: 1rpx solid var(--primary, #FF6B35); border-radius: 20rpx;
+  font-size: var(--text-md, 32rpx); font-weight: 600; padding: 0 20rpx;
 }
-.link-entry.secondary { color: #6B7280; border-color: #F0E6DC; }
+.link-entry.secondary { color: var(--ink-2, #6B7280); border-color: var(--line, #F0E6DC); }
 .link-entry::after { border: none; }
-.entry-arrow { margin-left: 8rpx; font-size: 34rpx; }
+.entry-arrow { margin-left: var(--space-1, 8rpx); font-size: var(--text-md, 32rpx); }

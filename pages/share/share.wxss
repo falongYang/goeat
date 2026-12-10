@@ -1,0 +1,36 @@
+/* pages/share/share.wxss —— 令牌化（CONTRACT §7.8） */
+.share-page { padding-bottom: calc(40rpx + env(safe-area-inset-bottom)); }
+
+.poster {
+  margin: var(--space-3) 0; border-radius: 24rpx; overflow: hidden;
+  background: var(--card); border: 2rpx solid var(--line);
+  box-shadow: 0 12rpx 32rpx rgba(0,0,0,0.06);
+}
+.poster-band {
+  background: var(--primary); color: #fff;
+  padding: var(--space-3); font-size: var(--text-md); font-weight: 700; text-align: center;
+}
+.poster-body { padding: var(--space-4); }
+.poster-name { font-size: var(--text-xl); font-weight: 800; color: var(--ink); text-align: center; }
+.poster-rating { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--color-gold); text-align: center; }
+.poster-meta { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); text-align: center; }
+.poster-divider { height: 2rpx; background: var(--line); margin: var(--space-4) 0; }
+.poster-reason-label { font-size: var(--text-sm); color: var(--primary); font-weight: 600; }
+.poster-reason { margin-top: var(--space-2); font-size: var(--text-md); color: var(--ink); line-height: 1.6; }
+.poster-qr { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
+.qr-box {
+  width: 180rpx; height: 180rpx; flex-shrink: 0;
+  border: 4rpx dashed var(--primary); border-radius: 12rpx;
+  background: var(--bg); color: var(--ink-2);
+  font-size: var(--text-xs); text-align: center; line-height: 180rpx;
+}
+.qr-tip { font-size: var(--text-xs); color: var(--ink-2); line-height: 1.7; }
+.poster-foot { text-align: center; font-size: var(--text-xs); color: var(--ink-3); padding: var(--space-2); }
+
+.actions { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+.actions .btn { flex: 1; }
+.btn-ghost {
+  text-align: center; padding: 20rpx 0; border-radius: 44rpx;
+  font-size: var(--text-md); color: var(--primary);
+  background: var(--card); border: 2rpx solid var(--primary);
+}

@@ -1,10 +1,35 @@
 /* goeat · 全局样式（橙意决策 Orange Decision） */
+/* 设计令牌权威表见 CONTRACT.md §7.8 —— 所有页面引用，禁止另起别名 */
 page {
+  /* 字阶 */
+  --text-xs: 24rpx;
+  --text-sm: 28rpx;
+  --text-md: 32rpx;
+  --text-lg: 40rpx;
+  --text-xl: 48rpx;
+  --text-2xl: 56rpx;
+  /* 间距（8rpx 基数） */
+  --space-1: 8rpx;
+  --space-2: 16rpx;
+  --space-3: 24rpx;
+  --space-4: 32rpx;
+  --space-5: 40rpx;
+  /* 品牌 */
   --primary: #FF6B35;
   --primary-2: #FF8A4C;
-  --bg: #FFF7F0;
+  --primary-50: #FFF4ED;
+  --primary-600: #E85D2A;
+  --primary-700: #C2410C;
+  /* 语义 */
+  --color-trust: #4361EE;
+  --color-save: #06B6A4;
+  --color-gold: #F59E0B;
+  /* 文本（ink-3 仅图标/装饰，禁用于正文） */
   --ink: #1F2430;
   --ink-2: #6B7280;
+  --ink-3: #9BA3AF;
+  /* 表面 */
+  --bg: #FFF7F0;
   --card: #FFFFFF;
   --line: #F0E6DC;
   background: var(--bg);

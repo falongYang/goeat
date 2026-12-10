@@ -8,7 +8,11 @@
  * 纯 CommonJS。
  */
 
-var STORAGE_KEY = 'goeat_openid';
+// v1.4 F1：真实 id 与 mock id 分键存储，禁止 mock 覆盖真实身份（CONTRACT §7.6.1）。
+var STORAGE_REAL_KEY = 'goeat_openid_real';
+var STORAGE_MOCK_KEY = 'goeat_openid_mock';
+var STORAGE_LEGACY_KEY = 'goeat_openid'; // 旧版单键，仅作兼容读取/写入，不作为权威
+var MOCK_PREFIX = 'mock-openid-';
 var TTL_MS = 5 * 60 * 1000;   // 5 分钟 TTL
 
 // 模块级缓存与并发合并状态
@@ -29,16 +33,58 @@ function _globalOpenid() {
   return '';
 }
 
-function _storageGet() {
+/** 读某个 storage 键；wx 不可用返回空串。 */
+function _storageRead(key) {
   if (typeof wx !== 'undefined' && wx.getStorageSync) {
-    try { return wx.getStorageSync(STORAGE_KEY) || ''; } catch (_e) { /* ignore */ }
+    try { return wx.getStorageSync(key) || ''; } catch (_e) { /* ignore */ }
   }
   return '';
 }
 
-function _storageSet(id) {
+function _storageWrite(key, value) {
   if (typeof wx !== 'undefined' && wx.setStorageSync) {
-    try { wx.setStorageSync(STORAGE_KEY, id); } catch (_e) { /* ignore */ }
+    try { wx.setStorageSync(key, value); } catch (_e) { /* ignore */ }
+  }
+}
+
+/** 是否为合法 mock id（严格前缀）。 */
+function _isMock(id) {
+  return typeof id === 'string' && id.indexOf(MOCK_PREFIX) === 0;
+}
+
+/**
+ * 取上次保存过的「真实」openid：真实键优先，兼容旧单键中非 mock 的历史值。
+ * 仅非 mock 值才算真实，避免旧逻辑写入的 mock 被误当成真实身份。
+ */
+function _savedRealId() {
+  var real = _storageRead(STORAGE_REAL_KEY);
+  if (typeof real === 'string' && real && !_isMock(real)) return real;
+  var legacy = _storageRead(STORAGE_LEGACY_KEY);
+  if (typeof legacy === 'string' && legacy && !_isMock(legacy)) return legacy;
+  return '';
+}
+
+/** 取上次保存过的 mock id：mock 键优先，兼容旧单键。 */
+function _savedMockId() {
+  var mock = _storageRead(STORAGE_MOCK_KEY);
+  if (_isMock(mock)) return mock;
+  var legacy = _storageRead(STORAGE_LEGACY_KEY);
+  if (_isMock(legacy)) return legacy;
+  return '';
+}
+
+/**
+ * 持久化 id：真实 id 写真实键，mock id 写 mock 键；
+ * 旧单键继续同步写入以兼容旧页面，但真实 id 绝不会被任何 mock 覆盖。
+ */
+function _storageSet(id) {
+  if (typeof id !== 'string' || !id) return;
+  if (_isMock(id)) {
+    _storageWrite(STORAGE_MOCK_KEY, id);
+    _storageWrite(STORAGE_LEGACY_KEY, id); // 旧单键同步（仅旧页面读取）
+  } else {
+    _storageWrite(STORAGE_REAL_KEY, id);
+    _storageWrite(STORAGE_LEGACY_KEY, id);
   }
 }
 
@@ -50,11 +96,18 @@ function _remember(id) {
   }
 }
 
-/** 稳定 mock openid：优先复用本地已存值，始终返回 'mock-openid-' 前缀非空串。 */
+/**
+ * 稳定 mock openid（F1 核心守卫）：
+ *  1. 存在上次真实 id → 直接复用真实 id，绝不生成新 mock 覆盖；
+ *  2. 否则复用上次 mock id；都没有才新建 mock，前缀固定 'mock-openid-'。
+ * 始终返回非空字符串。
+ */
 function _mockOpenid() {
-  var saved = _storageGet();
-  if (typeof saved === 'string' && saved.indexOf('mock-openid-') === 0) return saved;
-  var id = 'mock-openid-' + Math.random().toString(36).slice(2, 10);
+  var real = _savedRealId();
+  if (real) return real;
+  var savedMock = _savedMockId();
+  if (savedMock) return savedMock;
+  var id = MOCK_PREFIX + Math.random().toString(36).slice(2, 10);
   _storageSet(id);
   return id;
 }

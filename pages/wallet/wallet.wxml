@@ -8,8 +8,10 @@
     </view>
   </view>
 
-  <button class="btn-primary claim-btn" bindtap="onClaim" disabled="{{claiming}}">
-    {{claiming ? '领券中…' : (autoCoupon ? '一键领券' : '领取可用券（开启自动领券可自动入包）')}}
+  <!-- U7：未开自动领券时引导前往开启，已开时才是真实领券；按钮文案与 bindtap 语义一致 -->
+  <button wx:if="{{!autoCoupon}}" class="btn-primary claim-btn" bindtap="onGoSetting">前往开启自动领券</button>
+  <button wx:else class="btn-primary claim-btn" bindtap="onClaim" disabled="{{claiming}}">
+    {{claiming ? '领券中…' : '一键领券'}}
   </button>
 
   <view wx:if="{{lastResult}}" class="card result-tip">
@@ -18,21 +20,29 @@
 
   <view class="card">
     <view class="h2">可用券</view>
-    <view wx:for="{{available}}" wx:key="id" class="coupon">
-      <view class="left">
-        <view class="face">¥{{item.faceValue}}</view>
-        <view class="muted">{{item.threshold > 0 ? '满' + item.threshold + '可用' : '无门槛'}}</view>
-      </view>
-      <view class="mid">
-        <view class="title">{{item.title}}</view>
-        <view class="muted">{{item.channelName}} · 至 {{item.validTo}}</view>
+    <!-- v1.4 加载骨架：进入时读取本地券镜像期间展示 -->
+    <view wx:if="{{loadState === 'loading'}}" class="skeleton-card">
+      <view class="skel-line long"></view>
+      <view class="skel-line short"></view>
+      <view class="skel-block"></view>
+    </view>
+    <view wx:elif="{{loadState === 'ready'}}">
+      <view wx:for="{{available}}" wx:key="id" class="coupon">
+        <view class="left">
+          <view class="face">¥{{item.faceValue}}</view>
+          <view class="muted">{{item.threshold > 0 ? '满' + item.threshold + '可用' : '无门槛'}}</view>
+        </view>
+        <view class="mid">
+          <view class="title">{{item.title}}</view>
+          <view class="muted">{{item.channelName}} · 至 {{item.validTo}}</view>
+        </view>
       </view>
     </view>
     <!-- v1.3 §6.3 三态：空态引导 / 错误重试 -->
-    <view wx:if="{{loadState === 'empty'}}" class="state-view">
+    <view wx:elif="{{loadState === 'empty'}}" class="state-view">
       <view class="state-emoji">🎟️</view>
       <view class="state-title">卡包还是空的</view>
-      <view class="state-desc">点上方「领取可用券」即可领券；开启自动领券后新券会自动入包</view>
+      <view class="state-desc">开启自动领券后新券会自动入包；已开启可点上方「一键领券」</view>
     </view>
     <view wx:elif="{{loadState === 'error'}}" class="state-view">
       <view class="state-emoji">⚠️</view>

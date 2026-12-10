@@ -1,0 +1,19 @@
+{
+  "code": 0,
+  "data": {
+    "sources": [
+      { "platform": "dianping", "platformMerchantId": "dp-8801", "source": "openapi", "name": "天印秘烤", "address": "石景山区八角路 12 号", "lat": 39.9042, "lng": 116.2270, "phone": "138****8801", "licenseNo": "9111**********001", "capturedAt": "2026-12-09T10:00:00Z", "trustLevel": 1, "mergedInto": "m001" },
+      { "platform": "meituan", "platformMerchantId": "mt-2201", "source": "merchant_report", "name": "天印秘烤(八角店)", "address": "北京市石景山区八角路12号", "lat": 39.9043, "lng": 116.2271, "phone": "138****8801", "licenseNo": "9111**********001", "capturedAt": "2026-12-09T10:05:00Z", "trustLevel": 2, "mergedInto": "m001" },
+      { "platform": "douyin", "platformMerchantId": "dy-3301", "source": "public_page", "name": "天印秘烤", "address": "石景山区八角路 12 号", "lat": 39.9042, "lng": 116.2270, "capturedAt": "2026-12-09T10:10:00Z", "trustLevel": 3, "mergedInto": "m001" },
+      { "platform": "dianping", "platformMerchantId": "dp-8802", "source": "openapi", "name": "天泰快餐", "address": "石景山区古城南路 5 号", "lat": 39.9060, "lng": 116.2220, "capturedAt": "2026-12-09T10:00:00Z", "trustLevel": 1, "mergedInto": "m002" },
+      { "platform": "meituan", "platformMerchantId": "mt-9902", "source": "openapi", "name": "同名天泰快餐(古城店)", "address": "朝阳区建国路 88 号", "lat": 39.9080, "lng": 116.4600, "capturedAt": "2026-12-09T10:00:00Z", "trustLevel": 1, "mergedInto": null },
+      { "platform": "kuaishou", "platformMerchantId": "ks-4403", "source": "public_page", "name": "西山会友中餐厅", "address": "石景山区西山大街 88 号附 1", "lat": 39.9102, "lng": 116.2102, "capturedAt": "2026-12-09T10:12:00Z", "trustLevel": 3, "mergedInto": null },
+      { "platform": "dianping", "platformMerchantId": "dp-8803", "source": "public_page", "name": "西山会友中餐厅", "address": "石景山区西山大街 88 号附 1", "lat": 39.9101, "lng": 116.2103, "capturedAt": "2026-12-09T10:12:30Z", "trustLevel": 3, "mergedInto": null }
+    ],
+    "candidates": [
+      { "pairId": "cand-001", "a": "dp-8801", "b": "mt-2201", "confidence": 0.96, "signals": { "nameSim": 0.94, "addressSim": 0.97, "distanceM": 12, "categoryMatch": true, "strongIdMatch": true }, "state": "pending" },
+      { "pairId": "cand-002", "a": "dp-8802", "b": "mt-9902", "confidence": 0.42, "signals": { "nameSim": 0.88, "addressSim": 0.20, "distanceM": 21000, "categoryMatch": true, "strongIdMatch": false }, "state": "pending" },
+      { "pairId": "cand-003", "a": "dp-8803", "b": "ks-4403", "confidence": 0.78, "signals": { "nameSim": 0.92, "addressSim": 0.70, "distanceM": 180, "categoryMatch": true, "strongIdMatch": false }, "state": "pending" }
+    ]
+  }
+}

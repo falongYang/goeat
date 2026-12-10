@@ -23,7 +23,11 @@ var PAGES = {
   reason: 'pages/reason/reason',
   filter: 'pages/filter/filter',
   claim: 'pages/claim/claim',
-  wallet: 'pages/wallet/wallet'
+  wallet: 'pages/wallet/wallet',
+  search: 'pages/search/search',
+  favorites: 'pages/favorites/favorites',
+  pricewatch: 'pages/pricewatch/pricewatch',
+  share: 'pages/share/share'
 };
 
 /** 归一化为以 '/' 开头的页面路径。 */
@@ -62,6 +66,11 @@ function toDetail(id) { navigate(_withParam(PAGES.detail, 'id', id)); }
 function toCompare(id) { navigate(_withParam(PAGES.compare, 'merchantId', id)); }
 function toReason(id) { navigate(_withParam(PAGES.reason, 'merchantId', id)); }
 function toSources(id) { navigate(_withParam(PAGES.sources, 'id', id)); }
+// v1.4 R4 新增页面跳转（均为非 tabBar，navigateTo）
+function toSearch() { navigate(PAGES.search); }
+function toFavorites() { navigate(PAGES.favorites); }
+function toWatch() { navigate(PAGES.pricewatch); }
+function toShare(id) { navigate(_withParam(PAGES.share, 'id', id)); }
 function toClaim() { navigate(PAGES.claim); }
 function toWallet() { navigate(PAGES.wallet); }
 function toFilter() { navigate(PAGES.filter); }
@@ -84,6 +93,10 @@ module.exports = {
   toCompare: toCompare,
   toReason: toReason,
   toSources: toSources,
+  toSearch: toSearch,
+  toFavorites: toFavorites,
+  toWatch: toWatch,
+  toShare: toShare,
   toClaim: toClaim,
   toWallet: toWallet,
   toFilter: toFilter,

@@ -14,6 +14,14 @@ function call(name, data) {
   }
   return Promise.resolve(cloud.callFunction(name, data));
 }
+const auth = require('../../services/auth.js');
+// R4 §7.7：埋点统一走 services/track.js，try/catch 兼容、失败不阻断业务。
+function trackEvent(event, params) {
+  try {
+    const t = require('../../services/track.js');
+    if (t && typeof t.track === 'function') t.track(event, params || {});
+  } catch (e) { /* 埋点失败静默 */ }
+}
 function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
 
 // 5 槽对齐：缺失渠道以 null 占位；bestQuote 用 channel 匹配标星（不用预存汇总当真值）。
@@ -49,12 +57,13 @@ Page({
     savingRate: '',
     stale: false,
     hasQuotes: false,
-    // v1.3 §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    // §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
     loadState: 'loading'
   },
 
   onLoad: function (options) {
     this.setData({ merchantId: options.merchantId || '' });
+    trackEvent('compare_view', { merchantId: options.merchantId || '' });
     this.load();
   },
 
@@ -79,8 +88,12 @@ Page({
       const slots = alignQuotes(s.quotes, s.bestQuote);
       const best = s.bestQuote;
       const hasQuotes = slots.some(function (x) { return !x.missing; });
+      // 修正（原 83 行逻辑反了）：authoritative merchantId 取 s.merchantId，
+      // 不再因 best 带 merchantId 而把 merchantName 置空；名称由 loadMerchantName 异步补齐。
+      const authoritativeId = s.merchantId || (best && best.merchantId) || self.data.merchantId;
       self.setData({
-        merchantName: (best && best.merchantId) ? '' : (s.merchantId || ''),
+        merchantId: authoritativeId,
+        merchantName: '',
         slots: slots,
         bestPrice: s.bestPrice,
         bestChannelName: best ? (best.channelName || best.channel || '') : '',
@@ -93,7 +106,7 @@ Page({
         loadState: hasQuotes ? 'ready' : 'empty'
       });
       // 商家名按需从 getMerchants 补齐（不影响比价真值）。
-      self.loadMerchantName(s.merchantId);
+      self.loadMerchantName(authoritativeId);
       if (done) done();
     }).catch(function (err) {
       self.setData({ loading: false, loadState: 'error', slots: alignQuotes([], null) });
@@ -125,5 +138,39 @@ Page({
     ];
     if (q.needsCheck) lines.push('⚠️ 口径待核实');
     wx.showModal({ title: slot.channelName + ' 报价', content: lines.join('\n'), showCancel: false });
+  },
+
+  // R4 §7.5：最优价出来后提供输入阈值订阅降价提醒（watchPrice subscribe）。
+  onWatchPrice: function () {
+    const self = this;
+    if (!this.data.merchantId) { toast('缺少商家参数'); return; }
+    if (!this.data.hasQuotes || this.data.bestPrice == null) { toast('暂无最优价，无法订阅'); return; }
+    wx.showModal({
+      title: '🔔 降价提醒',
+      content: '输入目标价（低于该价时提醒），当前券后最优 ¥' + self.data.bestPrice,
+      editable: true,
+      placeholderText: '例如 ' + self.data.bestPrice,
+      success: function (res) {
+        if (!res.confirm) return;
+        const threshold = Number(res.content);
+        if (!isFinite(threshold) || threshold <= 0) { toast('请输入有效价格'); return; }
+        auth.getOpenid().then(function (openid) {
+          return call('watchPrice', {
+            openid: openid,
+            merchantId: self.data.merchantId,
+            threshold: threshold,
+            action: 'subscribe'
+          });
+        }).then(function () {
+          trackEvent('price_watch_subscribe', {
+            merchantId: self.data.merchantId,
+            threshold: threshold
+          });
+          wx.showToast({ title: '已订阅降价提醒', icon: 'success' });
+        }).catch(function (err) {
+          toast((err && err.message) || '订阅失败');
+        });
+      }
+    });
   }
 });

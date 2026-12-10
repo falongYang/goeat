@@ -4,7 +4,10 @@
     <view class="avatar">🍳</view>
     <view class="whois">
       <view class="h2">{{loggedIn ? '美食探索者' : '未登录'}}</view>
-      <view class="muted">{{loggedIn ? openid : '登录后解锁收藏与卡包'}}</view>
+      <!-- 隐私脱敏：仅展示 openidMask（前6后4，中间 ****），不再明文暴露 openid -->
+      <view class="muted openid-line">
+        {{loggedIn ? openidMask : '登录后解锁收藏与卡包'}}<text wx:if="{{loggedIn && isMock}}" class="mock-tag">（体验模式）</text>
+      </view>
     </view>
     <button wx:if="{{!loggedIn}}" class="login-btn" bindtap="onLogin">登录</button>
   </view>
@@ -27,7 +30,7 @@
         <view class="h2">自动领券</view>
         <view class="muted">开启后可用券自动入卡包</view>
       </view>
-      <switch checked="{{autoCoupon}}" bindchange="onAutoCoupon" color="#FF6B35" />
+      <switch checked="{{autoCoupon}}" bindchange="onAutoCoupon" color="var(--primary)" />
     </view>
   </view>
 

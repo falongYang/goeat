@@ -1,0 +1,100 @@
+/* pages/pricewatch/pricewatch.js —— 降价提醒列表（R4 §7.5） */
+const app = getApp();
+const auth = require('../../services/auth.js');
+const nav = require('../../services/nav.js');
+
+function call(name, data) {
+  let cloud;
+  try { cloud = require('../../services/cloud.js'); } catch (e) {
+    return Promise.reject(new Error('services/cloud.js 尚未就绪'));
+  }
+  return Promise.resolve(cloud.callFunction(name, data));
+}
+function util() {
+  try { return require('../../services/util.js') || {}; } catch (e) { return {}; }
+}
+function toast(t) { wx.showToast({ title: String(t || '操作失败').slice(0, 20), icon: 'none' }); }
+
+Page({
+  data: {
+    list: [],
+    loading: true,
+    // §6.3 三态：'loading' | 'empty' | 'error' | 'ready'
+    loadState: 'loading'
+  },
+
+  onLoad: function () {
+    this.load();
+  },
+
+  onShow: function () {
+    // 从比价页订阅返回后刷新列表。
+    if (this._loaded) this.load();
+  },
+
+  onPullDownRefresh: function () {
+    const self = this;
+    this.load(function () { wx.stopPullDownRefresh(); });
+  },
+
+  load: function (done) {
+    const self = this;
+    this.setData({ loading: true, loadState: 'loading' });
+    auth.getOpenid().then(function (openid) {
+      return Promise.all([
+        call('getPriceWatchList', { openid: openid }),
+        call('getMerchants', { limit: 100, offset: 0 }).catch(function () { return { list: [] }; })
+      ]).then(function (arr) {
+        const watches = (arr[0] && arr[0].list) || [];
+        const merchants = ((arr[1] && arr[1].list) || []);
+        const nameMap = {};
+        merchants.forEach(function (m) { if (m && m.id) nameMap[m.id] = m.name; });
+        const u = util();
+        const list = watches.map(function (w) {
+          return Object.assign({}, w, {
+            merchantName: nameMap[w.merchantId] || ('商家 ' + w.merchantId),
+            thresholdText: typeof u.formatPrice === 'function' ? u.formatPrice(w.threshold) : ('¥' + w.threshold),
+            timeText: typeof u.formatTime === 'function' ? u.formatTime(w.ts) : ''
+          });
+        });
+        self.setData({
+          list: list,
+          loading: false,
+          loadState: list.length ? 'ready' : 'empty'
+        });
+        self._loaded = true;
+        if (done) done();
+      });
+    }).catch(function (err) {
+      self.setData({ loading: false, loadState: 'error' });
+      toast((err && err.message) || '降价提醒加载失败');
+      if (done) done();
+    });
+  },
+
+  onUnsubscribe: function (e) {
+    const self = this;
+    const merchantId = e.currentTarget.dataset.id;
+    if (!merchantId) return;
+    auth.getOpenid().then(function (openid) {
+      return call('watchPrice', {
+        openid: openid,
+        merchantId: merchantId,
+        action: 'unsubscribe'
+      });
+    }).then(function () {
+      wx.showToast({ title: '已取消订阅', icon: 'success' });
+      self.load();
+    }).catch(function (err) {
+      toast((err && err.message) || '取消订阅失败');
+    });
+  },
+
+  onRetry: function () { this.load(); },
+
+  // 空态引导：比价订阅需带 merchantId（nav.toCompare(id)），
+  // 故先去商家列表挑商家 → 详情 → 比价页订阅，而非直接跳比价页。
+  onGoCompare: function () {
+    nav.toMerchantList();
+  }
+});

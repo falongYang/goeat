@@ -1,0 +1,56 @@
+<!--pages/search/search.wxml-->
+<view class="page search-page">
+  <!-- 顶部搜索框 -->
+  <view class="search-head">
+    <view class="input-wrap">
+      <text class="icn">🔍</text>
+      <input class="search-input" type="text" value="{{keyword}}" placeholder="输入关键词搜索商家"
+             confirm-type="search" bindinput="onInput" bindconfirm="doSearch" />
+      <text wx:if="{{keyword}}" class="clear" bindtap="onClear">✕</text>
+    </view>
+  </view>
+
+  <!-- 场景切换（可选过滤） -->
+  <scroll-view class="scenes" scroll-x>
+    <view wx:for="{{['吃什么','去哪玩','喝什么','聚会游']}}" wx:key="*this"
+          class="scene {{item === scene ? 'active' : ''}}"
+          data-scene="{{item}}" bindtap="onSceneTap">{{item}}</view>
+  </scroll-view>
+
+  <!-- 三态：loading / empty / error / ready -->
+  <view wx:if="{{loadState === 'loading'}}" class="state-view">
+    <view class="state-emoji">🔎</view>
+    <view class="state-title">搜索中…</view>
+    <view class="state-desc">正在为你查找「{{keyword}}」</view>
+  </view>
+
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">搜索失败</view>
+    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">{{searched ? '🍽️' : '⌨️'}}</view>
+    <view class="state-title">{{searched ? '没有找到相关商家' : '输入关键词搜索商家'}}</view>
+    <view class="state-desc">{{searched ? '换个关键词或场景试试' : '支持商家名、品类、地址等关键词'}}</view>
+  </view>
+
+  <view wx:else class="result-list">
+    <view class="card result" wx:for="{{list}}" wx:key="id"
+          data-id="{{item.id}}" bindtap="onItemTap">
+      <view class="row between">
+        <view class="rname">{{item.name}}</view>
+        <view class="rrating">⭐ {{item.rating}}</view>
+      </view>
+      <view class="row between rmeta">
+        <view class="muted">{{item.category}} · 人均 ¥{{item.avgPrice}}</view>
+        <view class="muted">{{item.distanceText}}</view>
+      </view>
+      <view wx:if="{{item.tags && item.tags.length}}" class="rtags">
+        <text class="tag" wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this">{{tag}}</text>
+      </view>
+    </view>
+  </view>
+</view>

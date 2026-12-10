@@ -22,9 +22,66 @@ var STALE_THRESHOLD_MS = 30 * 60 * 1000;
 
 var _cloudReady = false;
 
-/** 无 wx 环境时的收藏集合兜底（模块级内存 Set）。 */
-var _memoryFavorites = new Set();
+/**
+ * 无 wx 时的收藏镜像（对象形态 id→true，与 CONTRACT §7.6.3 一致）。
+ * wx 可用时以 wx storage 的对象为准，旧版数组形态读取时自动转成对象。
+ */
+var _memoryFavorites = Object.create(null);
 var FAVORITES_KEY = 'goeat_favorites';
+var PRICE_WATCH_KEY = 'goeat_price_watch';
+
+/**
+ * 埋点离线镜像（§7.2/§7.3）：与云端 analyticsStore 同构的聚合真值。
+ * wx 可用时优先用 storage，否则用模块级内存 Map；trackEvent 写入、getAnalytics 聚合读出。
+ */
+var ANALYTICS_EVENTS = ['app_launch', 'scene_select', 'spin_start', 'spin_result', 'merchant_view',
+  'compare_view', 'best_price_click', 'coupon_auto_claimed', 'coupon_claim', 'favorite_toggle',
+  'filter_apply', 'search_query', 'share_click', 'price_watch_subscribe'];
+var ANALYTICS_SENSITIVE_KEYS = ['code', 'phone', 'licenseNo', 'evidence'];
+var ANALYTICS_KEY = 'goeat_analytics';
+var _memoryAnalytics = Object.create(null);
+function _readAnalytics() {
+  if (typeof wx !== 'undefined' && wx.getStorageSync) {
+    try {
+      var saved = wx.getStorageSync(ANALYTICS_KEY);
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+    } catch (_e) { /* ignore */ }
+  }
+  return _memoryAnalytics;
+}
+function _writeAnalytics(obj) {
+  _memoryAnalytics = obj;
+  if (typeof wx !== 'undefined' && wx.setStorageSync) {
+    try { wx.setStorageSync(ANALYTICS_KEY, obj); } catch (_e) { /* ignore */ }
+  }
+}
+
+/** 将任意历史形态（数组 / 对象 / 其它）归一为 id→true 对象。 */
+function _normalizeFavorites(saved) {
+  var out = Object.create(null);
+  if (Array.isArray(saved)) {
+    saved.forEach(function (id) { if (id != null) out[String(id)] = true; });
+  } else if (saved && typeof saved === 'object') {
+    Object.keys(saved).forEach(function (k) { if (saved[k]) out[k] = true; });
+  }
+  return out;
+}
+
+/** 读取当前收藏镜像（wx 优先，其次模块级内存对象）。 */
+function _readFavorites() {
+  if (typeof wx !== 'undefined' && wx.getStorageSync) {
+    try { return _normalizeFavorites(wx.getStorageSync(FAVORITES_KEY)); } catch (_e) { /* ignore */ }
+  }
+  return _memoryFavorites;
+}
+
+/** 写回收藏镜像；wx 可用写 wx storage，同时同步内存对象。 */
+function _writeFavorites(obj) {
+  _memoryFavorites = obj;
+  if (typeof wx !== 'undefined' && wx.setStorageSync) {
+    try { wx.setStorageSync(FAVORITES_KEY, obj); } catch (_e) { /* ignore */ }
+  }
+}
 
 /** 云环境是否已初始化且可调用。 */
 function cloudAvailable() {
@@ -62,7 +119,9 @@ function isAllowedUrl(url) {
   if (at !== -1) host = host.slice(at + 1);
   var colon = host.indexOf(':');
   if (colon !== -1) host = host.slice(0, colon);
-  return ['dianping.com', 'meituan.com', 'taobao.com', 'douyin.com', 'kuaishou.com'].some(function (h) {
+  // v1.4 F7：example.com 作为夹具占位域名放行（含子域），供离线比价深链使用；
+  // 与 services/util.js 同口径（CONTRACT §7.8）。真实深链仍只允许平台白名单。
+  return ['dianping.com', 'meituan.com', 'taobao.com', 'douyin.com', 'kuaishou.com', 'example.com'].some(function (h) {
     return host === h || host.endsWith('.' + h);
   });
 }
@@ -73,7 +132,12 @@ function matchBudget(avgPrice, budget) {
   var p = Number(avgPrice);
   var s = String(budget).replace(/[¥￥\s]/g, '');
   var m = /^(\d+)-(\d+)$/.exec(s);
-  if (m) return p >= Number(m[1]) && p <= Number(m[2]);
+  if (m) {
+    // v1.4 F5：端点倒挂（如 '100-50'）按 [min,max] 处理，与云端 parseBudget 同口径。
+    var lo = Number(m[1]);
+    var hi = Number(m[2]);
+    return p >= Math.min(lo, hi) && p <= Math.max(lo, hi);
+  }
   m = /^[<＜](\d+)$/.exec(s);
   if (m) return p < Number(m[1]);
   m = /^(\d+)\+?$/.exec(s);
@@ -81,23 +145,13 @@ function matchBudget(avgPrice, budget) {
   return true;
 }
 
-/** toggleFavorite shim：按 merchantId 幂等切换收藏状态，持久化到 wx 存储或内存 Set。 */
+/** toggleFavorite shim：按 merchantId 幂等切换收藏状态，镜像统一为 id→true 对象（F3 / CONTRACT §7.6.3）。 */
 function shimToggleFavorite(merchantId) {
   var id = String(merchantId || '');
-  var favs = null;
-  var useWx = typeof wx !== 'undefined' && wx.getStorageSync && wx.setStorageSync;
-  if (useWx) {
-    try {
-      var saved = wx.getStorageSync(FAVORITES_KEY);
-      favs = new Set(Array.isArray(saved) ? saved : []);
-    } catch (_e) { favs = null; }
-  }
-  var store = useWx && favs ? favs : _memoryFavorites;
-  var favorited = !store.has(id);
-  if (favorited) store.add(id); else store.delete(id);
-  if (useWx && favs) {
-    try { wx.setStorageSync(FAVORITES_KEY, Array.from(favs)); } catch (_e) { /* ignore */ }
-  }
+  var favs = _readFavorites();
+  var favorited = !favs[id];
+  if (favorited) favs[id] = true; else delete favs[id];
+  _writeFavorites(favs);
   return { favorited: favorited };
 }
 
@@ -259,6 +313,57 @@ function shimGetMerchants(data) {
   return { list: list, total: total };
 }
 
+/**
+ * claimCoupons shim：复刻云端 runtime.js:676-743 的三条件守卫（CONTRACT §7.6.2 / §3）。
+ *  1. openid 非空（字符串且长度>0）；2. autoClaimEnabled===true（默认关）；
+ *  3. 渠道授权以服务端夹具为准，客户端自报 authorizedChannels 不采信。
+ * 未授权渠道进 partialUnauthorized；券码 code 一律不进返回体。
+ */
+function shimClaimCoupons(data) {
+  var d = data || {};
+  var result = { newCoupons: [], alreadyClaimed: [], partialUnauthorized: [] };
+  if (!d.openid || typeof d.openid !== 'string' || d.openid.length === 0) return result;
+  if (d.autoClaimEnabled !== true) return result;
+
+  var available = Array.isArray(fixtures.coupons.data.available) ? fixtures.coupons.data.available : [];
+  var authorized = Array.isArray(fixtures.coupons.data.authorizedChannels)
+    ? fixtures.coupons.data.authorizedChannels : [];
+  var requested = Array.isArray(d.channels) && d.channels.length > 0 ? d.channels : CHANNEL_ORDER.slice();
+
+  var okChannels = [];
+  var noChannels = [];
+  var seenNo = Object.create(null);
+  requested.forEach(function (ch) {
+    if (ch === 'platform') {
+      // 平台券仅显式请求时领取，不走授权渠道判定（与云端一致）
+      okChannels.push(ch);
+      return;
+    }
+    if (authorized.indexOf(ch) >= 0) okChannels.push(ch);
+    else if (!seenNo[ch]) { seenNo[ch] = true; noChannels.push(ch); }
+  });
+  result.partialUnauthorized = noChannels;
+  if (okChannels.length === 0) return result;
+
+  var nowIso = new Date().toISOString();
+  available.forEach(function (coupon) {
+    if (okChannels.indexOf(coupon.channel) < 0) return;
+    if (coupon.status && coupon.status !== 'unclaimed') return;
+    // 构造 UserCoupon：不含 code / evidence 等敏感字段，与云端 buildUserCoupon 同结构。
+    result.newCoupons.push({
+      openid: d.openid,
+      couponId: coupon.id,
+      id: coupon.id,
+      channel: coupon.channel,
+      status: 'claimed',
+      claimTime: nowIso,
+      source: 'auto',
+      merchantId: coupon.merchantId === undefined ? null : coupon.merchantId
+    });
+  });
+  return result;
+}
+
 /** listMergeCandidates：默认人工裁决 band 0.70–0.92，支持显式区间覆盖。 */
 function shimListMergeCandidates(data) {
   var d = data || {};
@@ -271,6 +376,107 @@ function shimListMergeCandidates(data) {
   var limit = d.limit != null ? Number(d.limit) : all.length;
   var offset = d.offset != null ? Number(d.offset) : 0;
   return { list: all.slice(offset, offset + limit), total: total };
+}
+
+/** searchMerchants shim（§7.2）：对 name/tags/category/address 做大小写不敏感子串匹配。 */
+function shimSearchMerchants(data) {
+  var d = data || {};
+  var list = (fixtures.merchants.data.list || []).slice();
+  var kw = typeof d.keyword === 'string' ? d.keyword.trim().toLowerCase() : '';
+  if (kw) {
+    list = list.filter(function (m) {
+      var fields = [m.name, m.category, m.address].concat(Array.isArray(m.tags) ? m.tags : []);
+      return fields.some(function (f) {
+        return typeof f === 'string' && f.toLowerCase().indexOf(kw) >= 0;
+      });
+    });
+  }
+  if (d.scene) list = list.filter(function (m) { return m.scene === d.scene; });
+  var total = list.length;
+  var limit = d.limit != null ? Number(d.limit) : 12;
+  if (!isFinite(limit) || limit < 0) limit = 12;
+  if (limit > 20) limit = 20;
+  var offset = d.offset != null ? Number(d.offset) : 0;
+  if (!isFinite(offset) || offset < 0) offset = 0;
+  return { list: list.slice(offset, offset + limit), total: total };
+}
+
+/** getFavorites shim（§7.2）：从本地收藏镜像取商家 id，映射 fixtures；limit 上限 20。 */
+function shimGetFavorites(data) {
+  var d = data || {};
+  var result = { list: [], total: 0 };
+  if (!d.openid || typeof d.openid !== 'string' || d.openid.length === 0) return result;
+  var favs = _readFavorites();
+  var ids = Object.keys(favs).filter(function (k) { return favs[k]; });
+  var all = (fixtures.merchants.data.list || []).filter(function (m) { return ids.indexOf(m.id) >= 0; });
+  var total = all.length;
+  var limit = d.limit != null ? Number(d.limit) : 12;
+  if (!isFinite(limit) || limit < 0) limit = 12;
+  if (limit > 20) limit = 20;
+  var offset = d.offset != null ? Number(d.offset) : 0;
+  if (!isFinite(offset) || offset < 0) offset = 0;
+  return { list: all.slice(offset, offset + limit), total: total };
+}
+
+/** getPriceWatchList shim（§7.2）：本地无 watchStore，读 wx storage goeat_price_watch，缺省空列表。 */
+function shimGetPriceWatchList(data) {
+  var d = data || {};
+  if (!d.openid || typeof d.openid !== 'string' || d.openid.length === 0) return { list: [] };
+  if (typeof wx !== 'undefined' && wx.getStorageSync) {
+    try {
+      var saved = wx.getStorageSync(PRICE_WATCH_KEY);
+      if (Array.isArray(saved)) return { list: saved };
+    } catch (_e) { /* ignore */ }
+  }
+  return { list: [] };
+}
+
+/** trackEvent shim：与云端同口径——白名单校验、剔敏感字段、写离线镜像，任何失败静默 ok。 */
+function shimTrackEvent(d) {
+  if (!d || ANALYTICS_EVENTS.indexOf(d.event) < 0) return { ok: true };
+  var ts = isFiniteNumber(d.ts) ? d.ts : Date.now();
+  var safeParams = null;
+  if (d.params && typeof d.params === 'object' && !Array.isArray(d.params)) {
+    safeParams = {};
+    Object.keys(d.params).forEach(function (k) {
+      if (ANALYTICS_SENSITIVE_KEYS.indexOf(k) >= 0) return;
+      safeParams[k] = d.params[k];
+    });
+  }
+  try {
+    var store = _readAnalytics();
+    var key = (d.openid || '') + '|' + d.event + '|' + ts + '|' + Math.random().toString(16).slice(2);
+    store[key] = { event: d.event, ts: ts, openid: typeof d.openid === 'string' ? d.openid : '', params: safeParams };
+    _writeAnalytics(store);
+  } catch (_e) { /* 埋点失败静默 */ }
+  return { ok: true };
+}
+
+/** getAnalytics shim：与云端同口径——按 event 聚合 count、ts 取最近、limit/offset 封顶，不回传 openid。 */
+function shimGetAnalytics(d) {
+  var event = d && d.event;
+  var limit = d && d.limit !== undefined ? Number(d.limit) : 20;
+  if (!isFiniteNumber(limit) || limit < 1) limit = 20;
+  if (limit > 50) limit = 50;
+  var offset = d && d.offset !== undefined ? Number(d.offset) : 0;
+  if (!isFiniteNumber(offset) || offset < 0) offset = 0;
+  var byEvent = new Map();
+  try {
+    var store = _readAnalytics();
+    Object.keys(store).forEach(function (k) {
+      var v = store[k];
+      if (!v || !v.event) return;
+      if (event && typeof event === 'string' && v.event !== event) return;
+      var ts = isFiniteNumber(v.ts) ? v.ts : 0;
+      var prev = byEvent.get(v.event);
+      if (!prev) byEvent.set(v.event, { event: v.event, ts: ts, count: 1 });
+      else { prev.count += 1; if (ts > prev.ts) prev.ts = ts; }
+    });
+  } catch (_e) {
+    return { list: [], total: 0 };
+  }
+  var all = Array.from(byEvent.values()).sort(function (a, b) { return b.ts - a.ts; });
+  return { list: all.slice(offset, offset + limit), total: all.length };
 }
 
 /** 各云函数的本地返回值（语义合理、与 CONTRACT.md §3 对齐）。 */
@@ -295,20 +501,8 @@ function localShim(name, data) {
     case 'toggleFavorite':
       return shimToggleFavorite(d.merchantId);
 
-    case 'claimCoupons': {
-      var available = (fixtures.coupons.data.available || []);
-      var authorized = fixtures.coupons.data.authorizedChannels || [];
-      var channels = Array.isArray(d.channels) && d.channels.length ? d.channels : authorized;
-      var newCoupons = [];
-      var unauthorized = [];
-      channels.forEach(function (ch) {
-        if (authorized.indexOf(ch) < 0) { unauthorized.push(ch); return; }
-        available.forEach(function (c) {
-          if (c.channel === ch) newCoupons.push(Object.assign({}, c, { status: 'claimed', claimTime: new Date().toISOString() }));
-        });
-      });
-      return { newCoupons: newCoupons, alreadyClaimed: [], partialUnauthorized: unauthorized };
-    }
+    case 'claimCoupons':
+      return shimClaimCoupons(d);
 
     case 'invalidatePriceCache':
       return { ok: true };
@@ -342,6 +536,25 @@ function localShim(name, data) {
 
     case 'getOpenid':
       return { openid: 'mock-openid-shim' };
+
+    // ---- v1.4 新增接口离线降级（CONTRACT §7.2 / §7.3：结构与云端一致）----
+    case 'searchMerchants':
+      return shimSearchMerchants(d);
+
+    case 'getFavorites':
+      return shimGetFavorites(d);
+
+    case 'trackEvent':
+      return shimTrackEvent(d);
+
+    case 'checkContent':
+      return { pass: true, degraded: true };
+
+    case 'getPriceWatchList':
+      return shimGetPriceWatchList(d);
+
+    case 'getAnalytics':
+      return shimGetAnalytics(d);
 
     default:
       return {};

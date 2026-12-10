@@ -43,7 +43,7 @@
     <view class="meta">
       <text class="rating">⭐ {{item.rating}}</text>
       <text>人均 ¥{{item.avgPrice}}</text>
-      <text>{{item.distance >= 1000 ? item.distance/1000 + 'km' : item.distance + 'm'}}</text>
+      <text>{{item.distanceText}}</text>
       <text class="status {{item.status === '营业中' ? 'open' : ''}}">{{item.status}}</text>
     </view>
     <view class="tags">

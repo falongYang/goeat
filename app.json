@@ -9,7 +9,11 @@
     "pages/compare/compare",
     "pages/wallet/wallet",
     "pages/reason/reason",
-    "pages/claim/claim"
+    "pages/claim/claim",
+    "pages/search/search",
+    "pages/favorites/favorites",
+    "pages/pricewatch/pricewatch",
+    "pages/share/share"
   ],
   "window": {
     "navigationBarBackgroundColor": "#FF6B35",

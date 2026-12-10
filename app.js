@@ -23,5 +23,11 @@ App({
     } catch (e) {
       // 云开发不可用（如未开通/开发者工具未登录）时静默降级
     }
+    // 埋点：app_launch（fire-and-forget，失败静默，不阻断云初始化/主流程）
+    try {
+      require('./services/track.js').track('app_launch', {});
+    } catch (e) {
+      // 埋点不可用静默忽略
+    }
   }
 });

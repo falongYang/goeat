@@ -1,22 +1,32 @@
 /* pages/compare/compare.wxss */
-.compare-page { padding-top: 20rpx; }
-.head { margin-bottom: 18rpx; }
-.alert { border-radius: 16rpx; padding: 16rpx 20rpx; font-size: 24rpx; margin-bottom: 18rpx; }
-.alert.stale { background: #FFF4ED; color: #C2410C; }
-.best-card { text-align: center; background: linear-gradient(135deg, #FFF7F0, #fff); }
-.badge { display: inline-block; background: #F59E0B; color: #fff; font-size: 32rpx; font-weight: 800; border-radius: 40rpx; padding: 12rpx 36rpx; }
-.ledger { display: flex; margin-top: 24rpx; }
+/* R2 §7.8：颜色/字号/间距引用令牌；正文小字 --ink-2；触控区 ≥88rpx */
+.compare-page { padding-top: var(--space-2); }
+.head { margin-bottom: var(--space-2); }
+.alert { border-radius: 16rpx; padding: var(--space-2) 20rpx; font-size: var(--text-xs); margin-bottom: var(--space-2); }
+.alert.stale { background: var(--primary-50); color: var(--primary-700); }
+.best-card { text-align: center; background: linear-gradient(135deg, var(--bg), var(--card)); }
+.badge { display: inline-block; background: var(--color-gold); color: #fff; font-size: var(--text-md); font-weight: 800; border-radius: 40rpx; padding: 12rpx 36rpx; }
+.ledger { display: flex; margin-top: var(--space-3); }
 .ledger-item { flex: 1; }
 .ledger-item .num { font-size: 36rpx; font-weight: 700; color: var(--primary); }
-.ledger-item .muted { font-size: 22rpx; }
-.quote-row { display: flex; align-items: center; gap: 16rpx; padding: 18rpx 0; border-bottom: 1rpx solid var(--line); }
+.ledger-item .muted { font-size: var(--text-xs); }
+.quote-row { display: flex; align-items: center; gap: var(--space-2); padding: 18rpx 0; border-bottom: 1rpx solid var(--line); }
 .quote-row:last-child { border-bottom: none; }
-.ch { width: 130rpx; text-align: center; color: #fff; font-size: 24rpx; border-radius: 12rpx; padding: 10rpx 0; flex-shrink: 0; }
-.ch.dp { background: #FF6B35; } .ch.mt { background: #F59E0B; } .ch.tb { background: #EF4444; } .ch.dy { background: #1F2430; } .ch.ks { background: #FF8A4C; }
+.ch { width: 130rpx; text-align: center; color: #fff; font-size: var(--text-xs); border-radius: 12rpx; padding: 10rpx 0; flex-shrink: 0; }
+/* 渠道品牌色：仅作标签背景（非正文），保留语义差异，其余主题色改令牌 */
+.ch.dp { background: var(--primary); } .ch.mt { background: var(--color-gold); } .ch.tb { background: var(--color-trust); } .ch.dy { background: var(--ink); } .ch.ks { background: var(--primary-2); }
 .qinfo { flex: 1; }
 .pname { font-size: 26rpx; }
-.qinfo .muted { font-size: 22rpx; }
+.qinfo .muted { font-size: var(--text-xs); }
 .qprice { text-align: right; }
-.after { font-size: 30rpx; font-weight: 700; color: #C2410C; }
-.star { font-size: 20rpx; color: #F59E0B; }
-.check { font-size: 20rpx; color: #9BA3AF; }
+.after { font-size: 30rpx; font-weight: 700; color: var(--primary-700); }
+.star { font-size: 20rpx; color: var(--color-gold); }
+.check { font-size: 20rpx; color: var(--ink-2); }
+/* R4 §7.5：降价提醒订阅按钮，触控区 ≥88rpx */
+.watch-btn {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 88rpx; margin-top: var(--space-3);
+  border-radius: 44rpx; background: var(--primary); color: #fff;
+  font-size: var(--text-sm); font-weight: 700;
+}
+.state-retry { min-height: 88rpx; display: inline-flex; align-items: center; justify-content: center; }

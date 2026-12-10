@@ -1,0 +1,46 @@
+<!--pages/share/share.wxml-->
+<view class="page share-page">
+  <view wx:if="{{loadState === 'loading'}}" class="state-view">
+    <view class="state-emoji">🎨</view>
+    <view class="state-title">海报生成中…</view>
+  </view>
+
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">海报加载失败</view>
+    <view class="state-desc">商家信息读取失败，请重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">🖼️</view>
+    <view class="state-title">暂无可分享的商家</view>
+    <view class="state-desc">请先去转盘抽一家，再回来生成海报</view>
+    <view class="state-retry" bindtap="onBack">返回</view>
+  </view>
+
+  <block wx:else>
+    <!-- 纯 WXML 决策海报卡片（二维码为占位方块，待后端提供真实码图） -->
+    <view class="poster">
+      <view class="poster-band">🍽️ SUFOOD 决策海报</view>
+      <view class="poster-body">
+        <view class="poster-name">{{merchant.name}}</view>
+        <view class="poster-rating">⭐ {{merchant.rating}} · 人均 ¥{{merchant.avgPrice}} · {{distanceText}}</view>
+        <view class="poster-meta">{{merchant.category}} <text wx:if="{{bestText}}"> · {{bestText}}</text></view>
+        <view class="poster-divider"></view>
+        <view class="poster-reason-label">💡 推荐理由</view>
+        <view class="poster-reason">{{reasonText}}</view>
+        <view class="poster-qr">
+          <view class="qr-box">二维码<br/>占位</view>
+          <view class="qr-tip">扫码打开小程序<br/>查看完整推荐</view>
+        </view>
+      </view>
+      <view class="poster-foot">— 选择困难症终结者 —</view>
+    </view>
+
+    <view class="actions">
+      <view class="btn btn-primary" bindtap="onSavePoster">保存海报</view>
+      <view class="btn btn-ghost" bindtap="onBack">返回</view>
+    </view>
+  </block>
+</view>

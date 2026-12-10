@@ -1,0 +1,10 @@
+/* pages/favorites/favorites.wxss —— 令牌化（CONTRACT §7.8） */
+.favorites-page .section-hint { padding: 16rpx 0 var(--space-2); }
+
+.fav .fname { font-size: var(--text-md); font-weight: 600; color: var(--ink); }
+.fav .frating { font-size: var(--text-sm); color: var(--color-gold); }
+.fav .fmeta { margin-top: var(--space-2); }
+.fav .fbest {
+  margin-top: var(--space-2); font-size: var(--text-xs);
+  color: var(--color-save); font-weight: 600;
+}

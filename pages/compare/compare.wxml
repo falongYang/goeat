@@ -19,7 +19,7 @@
   <view wx:elif="{{loadState === 'error'}}" class="state-view">
     <view class="state-emoji">⚠️</view>
     <view class="state-title">比价加载失败</view>
-    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-desc">报价加载失败或渠道未授权，请检查网络或前往卡包授权</view>
     <view class="state-retry" bindtap="onRetry">重试</view>
   </view>
 
@@ -34,6 +34,8 @@
         <view class="ledger-item"><view class="num">¥{{maxSaving}}</view><view class="muted">最多可省</view></view>
         <view class="ledger-item"><view class="num">{{savingRate}}</view><view class="muted">节省比例</view></view>
       </view>
+      <!-- R4 §7.5：最优价出来后订阅降价提醒 -->
+      <view class="watch-btn" bindtap="onWatchPrice">🔔 降价提醒</view>
     </view>
 
     <view class="card">
@@ -57,7 +59,5 @@
         </block>
       </view>
     </view>
-
-    <view wx:if="{{!hasQuotes}}" class="empty">五个渠道暂无可用报价</view>
   </block>
 </view>

@@ -74,21 +74,158 @@ const AUTO_MERGE_THRESHOLD = 0.92;
 const MANUAL_REVIEW_THRESHOLD = 0.70;
 
 // ---------------------------------------------------------------------------
-// 内存状态（生产替换为云数据库；冷启动即丢失，注释保留以便交接）
-// 每个 index.js 内联一份 runtime，故用 globalThis 单例让同进程内的 15 个云函数
-// 共用状态（本地离线冒烟/同进程调用成立）；生产环境每个云函数是独立进程，
-// 这些 Map 仍各自隔离，必须改接云数据库。
+// 持久化适配层（R3 可信化）：统一 store 抽象 get/set/delete/has/values
+// ---------------------------------------------------------------------------
+// 设计原则：
+//  1. 默认实现 = 内存 Map，行为与改造前**完全一致**（离线可测、同进程单例共享、同步语义不变）。
+//  2. 可选云数据库：仅当环境变量 CLOUD_DB_ENABLED=true 且 wx-server-sdk 云数据库可用时，
+//     以「内存为同步真值 + 异步写穿云数据库集合」方式接入；任何失败静默降级内存，
+//     绝不阻断业务主流程，也绝不改变任何 handler 的同步返回结构。
+//  3. 生产开启步骤（部署方执行，本骨架不自动开启）：
+//     a) 云函数配置环境变量 CLOUD_DB_ENABLED=true；
+//     b) 云开发环境创建同名集合：priceCache / claimStore / watchStore / historyStore /
+//        favoriteStore / entityStore / claimRequestStore / mergeDecisionStore / analyticsStore；
+//     c) 对应函数 package.json 增加 wx-server-sdk 依赖并重新部署；
+//     d) 冷启动后如需读回历史数据，在入口 await <store>.hydrate()（默认不自动调用）。
+//     当前 package.json 保持零依赖，故线上默认仍走内存，此处只预留清晰接入口。
 // ---------------------------------------------------------------------------
 const _state = (globalThis.__goeatCloudState = globalThis.__goeatCloudState || {});
-const _map = (key) => (_state[key] = _state[key] || new Map());
-const priceCache = _map('priceCache'); // merchantId -> { value, expiresAt }
-const claimStore = _map('claimStore'); // openid|couponId -> UserCoupon（幂等账本）
-const watchStore = _map('watchStore'); // openid|merchantId -> { threshold, subscribed, ts }
-const historyStore = _map('historyStore'); // openid -> Array<{merchantId,scene,time,ts}>
-const favoriteStore = _map('favoriteStore'); // openid -> Set<merchantId>
-const entityStore = _map('entityStore'); // entityId -> Merchant 主体（认领/绑定/合并/拆分）
-const claimRequestStore = _map('claimRequestStore'); // entityId -> 认领申请（凭证已摘要）
-const mergeDecisionStore = _map('mergeDecisionStore'); // pairId -> 人工裁决结果（审计留痕）
+const CLOUD_DB_ENABLED = process.env.CLOUD_DB_ENABLED === 'true';
+const MSG_SEC_CHECK_ENABLED = process.env.MSG_SEC_CHECK_ENABLED === 'true';
+
+/** 云数据库 doc _id 不允许 `|` 等特殊字符，统一哈希成安全 id；_key 保留原值供 hydrate 回填。 */
+function safeDocId(key) {
+  try {
+    return crypto.createHash('md5').update(String(key)).digest('hex');
+  } catch (_e) {
+    return `k${String(key).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24)}`;
+  }
+}
+
+/** 内存 store：完全等价于改造前的 Map 语义，复用 globalThis 同名 Map 保持同进程共享。 */
+function createMemoryStore(namespace) {
+  const map = (_state[namespace] = _state[namespace] || new Map());
+  return {
+    namespace,
+    backend: 'memory',
+    get(key) { return map.get(key); },
+    set(key, value) { map.set(key, value); return this; },
+    delete(key) { return map.delete(key); },
+    has(key) { return map.has(key); },
+    values() { return map.values(); },
+    keys() { return map.keys(); },
+    entries() { return map.entries(); },
+    get size() { return map.size; },
+    clear() { map.clear(); },
+  };
+}
+
+/**
+ * 云写穿 store：同步读写仍走内存（真值），异步 best-effort 持久化到云数据库集合。
+ * 开关关闭 / 无 SDK / 集合不可用时，返回对象与内存 store 行为逐方法一致（透明降级）。
+ */
+function createCloudStore(namespace, memory) {
+  const store = {
+    namespace,
+    backend: 'memory',
+    get(key) { return memory.get(key); },
+    set(key, value) { return memory.set(key, value); },
+    delete(key) { return memory.delete(key); },
+    has(key) { return memory.has(key); },
+    values() { return memory.values(); },
+    keys() { return memory.keys(); },
+    entries() { return memory.entries(); },
+    get size() { return memory.size; },
+    clear() { memory.clear(); },
+    hydrate: async () => ({ hydrated: 0, namespace, skipped: true }),
+  };
+
+  if (!CLOUD_DB_ENABLED || !cloud || typeof cloud.database !== 'function') return store;
+
+  let collection = null;
+  try {
+    const db = cloud.database();
+    if (db && typeof db.collection === 'function') collection = db.collection(namespace);
+  } catch (_e) {
+    collection = null;
+  }
+  if (!collection) return store;
+
+  store.backend = 'cloud-write-through';
+
+  const persist = (op, key, value) => {
+    // 异步写穿：失败静默，不打印任何字段；失败不影响内存真值与任何返回值。
+    try {
+      const docId = safeDocId(key);
+      let p = null;
+      if (op === 'delete') {
+        p = typeof collection.doc === 'function'
+          ? collection.doc(docId).remove()
+          : collection.where({ _key: String(key) }).remove();
+      } else {
+        const payload = { _key: String(key), value };
+        p = typeof collection.doc === 'function'
+          ? collection.doc(docId).set({ data: payload })
+          : collection.add({ data: payload });
+      }
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_e) {
+      /* 写穿失败静默降级，不落任何敏感字段 */
+    }
+  };
+
+  store.set = (key, value) => {
+    const r = memory.set(key, value);
+    persist('set', key, value);
+    return r;
+  };
+  store.delete = (key) => {
+    const r = memory.delete(key);
+    persist('delete', key);
+    return r;
+  };
+  // 生产钩子：冷启动后 await store.hydrate() 可将集合记录回填内存；默认不自动调用。
+  store.hydrate = async (opts = {}) => {
+    let hydrated = 0;
+    try {
+      const limit = Number.isInteger(opts.limit) ? opts.limit : 1000;
+      const res = await collection.limit(limit).get();
+      const docs = res && Array.isArray(res.data) ? res.data : [];
+      for (const d of docs) {
+        if (d && typeof d._key === 'string') {
+          memory.set(d._key, d.value);
+          hydrated += 1;
+        }
+      }
+    } catch (_e) {
+      /* 读回失败静默降级内存 */
+    }
+    return { hydrated, namespace };
+  };
+  return store;
+}
+
+/** 统一入口：优先云写穿存储，任何异常都降级为内存 store。 */
+function createStore(namespace) {
+  try {
+    return createCloudStore(namespace, createMemoryStore(namespace));
+  } catch (_e) {
+    return createMemoryStore(namespace);
+  }
+}
+
+// 每个 index.js 内联一份 runtime，故用 globalThis 单例让同进程内的云函数共用状态
+// （本地离线冒烟/同进程调用成立）；生产环境每个云函数独立进程，内存态各自隔离，
+// 需持久化时按上方说明开启云数据库写穿。
+const priceCache = createStore('priceCache'); // merchantId -> { value, expiresAt }
+const claimStore = createStore('claimStore'); // openid|couponId -> UserCoupon（幂等账本）
+const watchStore = createStore('watchStore'); // openid|merchantId -> { threshold, subscribed, ts }
+const historyStore = createStore('historyStore'); // openid -> Array<{merchantId,scene,time,ts}>
+const favoriteStore = createStore('favoriteStore'); // openid -> Set<merchantId>
+const entityStore = createStore('entityStore'); // entityId -> Merchant 主体（认领/绑定/合并/拆分）
+const claimRequestStore = createStore('claimRequestStore'); // entityId -> 认领申请（凭证已摘要）
+const mergeDecisionStore = createStore('mergeDecisionStore'); // pairId -> 人工裁决结果（审计留痕）
+const analyticsStore = createStore('analyticsStore'); // 埋点记录 id -> {event,ts,params,openid}（§7.7）
 const splitAuditStore = (_state.splitAuditStore = _state.splitAuditStore || []); // 拆分审计
 
 // ---------------------------------------------------------------------------
@@ -1072,6 +1209,197 @@ function splitEntity(params = {}) {
     splitEntityIds: newEntities.map((e) => e.entityId),
   });
   return { ok: true, entities: [entity, ...newEntities] };
+}
+
+// ---------------------------------------------------------------------------
+// 新增云函数 handler（§7.2，共 6 个）
+// ---------------------------------------------------------------------------
+
+/** 分页参数统一收敛：limit 默认/上限由调用方给定，offset 非负整数。 */
+function normalizePaging(params, defaultLimit, maxLimit) {
+  let limit = params.limit === undefined ? defaultLimit : Number(params.limit);
+  if (!Number.isInteger(limit) || limit < 1) limit = defaultLimit;
+  if (limit > maxLimit) limit = maxLimit;
+  let offset = params.offset === undefined ? 0 : Number(params.offset);
+  if (!Number.isInteger(offset) || offset < 0) offset = 0;
+  return { limit, offset };
+}
+
+/** 加载商家夹具列表（浅拷贝，避免 handler 间互相污染）。 */
+function loadMerchantList() {
+  const fixture = loadFixture('merchants.json');
+  return (fixture.data && Array.isArray(fixture.data.list)) ? fixture.data.list.map((m) => ({ ...m })) : [];
+}
+
+/**
+ * searchMerchants（§7.2）：服务端关键字搜索。
+ * 对 name/tags/category/address 做小写不敏感子串匹配；scene 可选过滤；
+ * 沿用 getMerchants 的默认 auto 去重与字段结构（不额外做地理/预算/营业状态过滤）。
+ */
+function searchMerchants(params = {}) {
+  const { keyword, scene } = params;
+  const { limit, offset } = normalizePaging(params, 12, 20);
+  let all = loadMerchantList();
+
+  const needle = typeof keyword === 'string' ? keyword.trim().toLowerCase() : '';
+  if (needle) {
+    all = all.filter((m) => {
+      const fields = [m.name, m.category, m.address, ...(Array.isArray(m.tags) ? m.tags : [])];
+      return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(needle));
+    });
+  }
+  if (scene && typeof scene === 'string') all = all.filter((m) => m.scene === scene);
+
+  all = dedupeMerchants(all); // 默认 auto 去重，与 getMerchants 一致
+  return { list: all.slice(offset, offset + limit), total: all.length };
+}
+
+/** getFavorites（§7.2）：favoriteStore(Set) 为真值，映射 merchants.json 商家；缺 openid 返回空。 */
+function getFavorites(params = {}) {
+  const { openid } = params;
+  const { limit, offset } = normalizePaging(params, 12, 20);
+  if (!openid || typeof openid !== 'string') return { list: [], total: 0 };
+  const favs = favoriteStore.get(openid);
+  if (!favs || typeof favs.size !== 'number' || favs.size === 0) return { list: [], total: 0 };
+
+  const byId = new Map(loadMerchantList().map((m) => [m.id, m]));
+  const list = [];
+  for (const id of favs.keys()) {
+    const m = byId.get(id);
+    if (m) list.push(m);
+  }
+  return { list: list.slice(offset, offset + limit), total: list.length };
+}
+
+/** §7.7 埋点事件白名单（14 项）。 */
+const ANALYTICS_EVENTS = [
+  'app_launch',
+  'scene_select',
+  'spin_start',
+  'spin_result',
+  'merchant_view',
+  'compare_view',
+  'best_price_click',
+  'coupon_auto_claimed',
+  'coupon_claim',
+  'favorite_toggle',
+  'filter_apply',
+  'search_query',
+  'share_click',
+  'price_watch_subscribe',
+];
+/** 埋点 params 中必须剔除的敏感字段（§1.5 / §7.7）。 */
+const ANALYTICS_SENSITIVE_KEYS = ['code', 'phone', 'licenseNo', 'evidence'];
+
+/**
+ * trackEvent（§7.2）：event 必须在白名单内，否则静默 ok；
+ * params 含 code/phone/licenseNo/evidence 一律剔除；写 analyticsStore，任何失败静默 ok。
+ */
+function trackEvent(params = {}) {
+  const { openid, event, ts } = params;
+  if (!ANALYTICS_EVENTS.includes(event)) return { ok: true }; // 非白名单静默丢弃
+
+  let safeParams = null;
+  if (params.params && typeof params.params === 'object' && !Array.isArray(params.params)) {
+    safeParams = {};
+    for (const k of Object.keys(params.params)) {
+      if (ANALYTICS_SENSITIVE_KEYS.includes(k)) continue;
+      safeParams[k] = params.params[k];
+    }
+  }
+
+  try {
+    const dkey = `${openid || ''}|${event}|${isFiniteNumber(ts) ? ts : Date.now()}|${Math.random().toString(16).slice(2)}`;
+    analyticsStore.set(dkey, {
+      event,
+      ts: isFiniteNumber(ts) ? ts : Date.now(),
+      openid: typeof openid === 'string' ? openid : '',
+      params: safeParams,
+    });
+  } catch (_e) {
+    /* 埋点失败静默，不落日志、不影响主流程 */
+  }
+  return { ok: true };
+}
+
+/**
+ * checkContent（§7.2）：无 msgSecCheck 凭据一律降级放行 {pass:true,degraded:true}。
+ * 预留 cloud.openapi.security.msgSecCheck 调用骨架，默认（MSG_SEC_CHECK_ENABLED !== 'true'）不走；
+ * text 绝不落日志、不进任何返回字段。
+ */
+async function checkContent(params = {}) {
+  const text = typeof params.text === 'string' ? params.text : '';
+  const enabled = MSG_SEC_CHECK_ENABLED === true && cloud
+    && cloud.openapi && cloud.openapi.security
+    && typeof cloud.openapi.security.msgSecCheck === 'function';
+
+  if (enabled && text.length > 0) {
+    try {
+      const res = await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1 });
+      const result = res && (res.result || res.data || res);
+      const label = result && isFiniteNumber(result.label) ? result.label : undefined;
+      const suggest = result && (result.suggest || (Array.isArray(result.label) ? result.label[0] : undefined));
+      const pass = suggest === undefined ? true : (suggest === 'pass' || suggest === 0);
+      return pass ? { pass: true, degraded: false, ...(label !== undefined ? { label } : {}) }
+        : { pass: false, degraded: false, ...(label !== undefined ? { label } : {}) };
+    } catch (_e) {
+      // 审核服务失败一律降级放行，不打印 text / 异常内容
+      return { pass: true, degraded: true };
+    }
+  }
+  // 默认路径：无凭据 / 文本为空 / 开关关闭，统一降级放行
+  return { pass: true, degraded: true };
+}
+
+/** getPriceWatchList（§7.2）：读 watchStore 真值，缺 openid 返回空。 */
+function getPriceWatchList(params = {}) {
+  const { openid } = params;
+  if (!openid || typeof openid !== 'string') return { list: [] };
+  const list = [];
+  try {
+    for (const [key, value] of watchStore.entries()) {
+      if (typeof key !== 'string' || !key.startsWith(`${openid}|`) || !value) continue;
+      const merchantId = key.slice(openid.length + 1);
+      list.push({
+        merchantId,
+        threshold: isFiniteNumber(value.threshold) ? value.threshold : (value.price || null),
+        subscribed: value.subscribed === true,
+        ts: isFiniteNumber(value.ts) ? value.ts : (value.createdAt || null),
+      });
+    }
+  } catch (_e) {
+    return { list: [] };
+  }
+  return { list };
+}
+
+/**
+ * getAnalytics（§7.2）：运营只读聚合 analyticsStore，返回 Array<{event,ts,count?}>。
+ * 按 event 分组聚合（同事件累计 count，ts 取最近一次）；event 可选过滤，limit 上限 50。
+ * 不回传 openid / params 内任何敏感字段，只暴露运营聚合所需最小集合。
+ */
+function getAnalytics(params = {}) {
+  const { event } = params;
+  const { limit, offset } = normalizePaging(params, 20, 50);
+  const byEvent = new Map();
+  try {
+    for (const value of analyticsStore.values()) {
+      if (!value || !value.event) continue;
+      if (event && typeof event === 'string' && value.event !== event) continue;
+      const prev = byEvent.get(value.event);
+      const ts = isFiniteNumber(value.ts) ? value.ts : 0;
+      if (!prev) {
+        byEvent.set(value.event, { event: value.event, ts, count: 1 });
+      } else {
+        prev.count += 1;
+        if (ts > prev.ts) prev.ts = ts;
+      }
+    }
+  } catch (_e) {
+    return { list: [], total: 0 };
+  }
+  const all = Array.from(byEvent.values()).sort((a, b) => b.ts - a.ts);
+  return { list: all.slice(offset, offset + limit), total: all.length };
 }
 
 

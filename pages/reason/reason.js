@@ -26,7 +26,12 @@ Page({
 
   onLoad: function (options) {
     this.merchantId = options.merchantId || '';
-    if (!this.merchantId) { toast('缺少商家参数'); return; }
+    if (!this.merchantId) {
+      // U3：缺 merchantId 时显式转 error，避免初始 'loading' 永久骨架卡死。
+      this.setData({ loading: false, loadState: 'error' });
+      toast('缺少商家参数');
+      return;
+    }
     this.load();
   },
 
@@ -66,7 +71,15 @@ Page({
     });
   },
 
-  onRetry: function () { this.load(); },
+  onRetry: function () {
+    // 缺 id 的错误态无法重试恢复，提供返回列表入口；有 id 时正常重试。
+    if (!this.merchantId) { this.onBack(); return; }
+    this.load();
+  },
+
+  onBack: function () {
+    nav.toMerchantList();
+  },
 
   onCompareTap: function () {
     nav.toCompare(this.merchantId);

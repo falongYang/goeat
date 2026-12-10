@@ -2,41 +2,26 @@
 // 商家认领与平台入口绑定页（v1.3：统一 auth / nav / URL 白名单显式提示）
 // 唯一口径源：/Users/loganyang/project_idea/goeat/CONTRACT.md §1.4 / §2.2 / §2.3 / §6.1 / §6.3 / §6.4
 
-// v1.3 统一服务：身份与跳转只走 services/**，页面内不再实现 openid 降级（CONTRACT §6.1）
+// v1.4 统一服务：身份/跳转/枚举/白名单/埋点只走 services/**（CONTRACT §6.1 / §7.7 / §7.8）
 var auth = require('../../services/auth.js');
 var nav = require('../../services/nav.js');
 var cloud = require('../../services/cloud.js');
+var util = require('../../services/util.js');
 
-// 平台中文名映射（页面内常量，WXML 只展示中文名）
-const PLATFORM_LABELS = {
-  dianping: '大众点评',
-  meituan: '美团',
-  taobao: '淘宝',
-  douyin: '抖音',
-  kuaishou: '快手'
-};
-const PLATFORM_KEYS = ['dianping', 'meituan', 'taobao', 'douyin', 'kuaishou'];
-const PLATFORM_NAMES = PLATFORM_KEYS.map(function (k) { return PLATFORM_LABELS[k]; });
+// platformName 唯一实现在 util（CONTRACT §7.8）；这里只保留稳定枚举顺序与中文名（picker 展示用）。
+var PLATFORM_KEYS = ['dianping', 'meituan', 'taobao', 'douyin', 'kuaishou'];
+var PLATFORM_NAMES = PLATFORM_KEYS.map(function (k) { return util.platformName(k); });
+// 可选：白名单域名展示串，从 util 的唯一白名单推导，避免两处硬编码口径分裂。
+var ALLOWED_DOMAIN_TEXT = (util.ALLOWED_HOSTS || []).filter(function (h) { return h !== 'example.com'; }).join('/');
 
 // CONTRACT §2.1 的分类枚举
 const CATEGORIES = ['烧烤', '中餐', '快餐', '面', '小吃', '熟食', '咖啡', '茶饮', '乐园', '公园', '购物', '轰趴', '桌游'];
 
-// CONTRACT §1.4 深链白名单（域名精确命中或为其子域）
-const ALLOWED_DOMAINS = ['dianping.com', 'meituan.com', 'taobao.com', 'douyin.com', 'kuaishou.com'];
-const ALLOWED_DOMAIN_TEXT = ALLOWED_DOMAINS.join(' / ');
-
-const CLAIM_STATE_LABELS = {
-  unclaimed: '未认领',
-  claimed: '已认领',
-  pending_review: '待审核',
-  suspended: '已暂停'
-};
-const BIND_STATE_LABELS = {
-  unbound: '未绑定',
-  pending_verify: '待核验',
-  verified: '已核验',
-  rejected: '已驳回'
-};
+// 枚举翻译统一走 util（CONTRACT §7.8）：claimStateName / bindStateName；云端白名单为准，前端仅预校验。
+var claimStateName = util.claimStateName;
+var bindStateName = util.bindStateName;
+// isAllowedUrl 唯一实现在 util（含 example.com 夹具占位，CONTRACT §7.8）。
+var isAllowedUrl = util.isAllowedUrl;
 
 // services/cloud.js 由 shared-utils 实现，页面按冻结接口调用。
 // 不在页面内 import fixtures、也不自行造数（CONTRACT §1.2 / §1.3）。
@@ -47,25 +32,16 @@ function callFunction(name, data) {
   return cloud.callFunction(name, data);
 }
 
-// 基础 URL 白名单预校验：必须 http(s) 协议，且 host 精确命中或为白名单域名的子域
-function hostAllowed(host) {
-  for (var i = 0; i < ALLOWED_DOMAINS.length; i++) {
-    var d = ALLOWED_DOMAINS[i];
-    if (host === d) return true;
-    if (host.length > d.length && host.slice(-(d.length + 1)) === '.' + d) return true;
-  }
-  return false;
+// 埋点走 services/track.js（CONTRACT §7.7）：try/catch 包裹，失败静默、绝不阻断认领主流程。
+function track(event, params) {
+  try {
+    var svc = require('../../services/track.js');
+    if (svc && typeof svc.track === 'function') svc.track(event, params);
+  } catch (_e) { /* 静默：埋点失败不影响业务 */ }
 }
 
-function isAllowedUrl(url) {
-  if (!url || typeof url !== 'string') return false;
-  var lower = url.trim().toLowerCase();
-  if (!/^https?:\/\//.test(lower)) return false;
-  var match = lower.match(/^https?:\/\/([^\/?#]+)/);
-  if (!match) return false;
-  var host = match[1].split(':')[0];
-  return hostAllowed(host);
-}
+// URL 前端预校验提示文案（CONTRACT §6.4 / §7.8）；云端白名单仍为最终准绳。
+var URL_HINT = '请输入大众点评/美团/淘宝/抖音/快手域名的链接';
 
 Page({
   data: {
@@ -76,7 +52,7 @@ Page({
     platformNames: PLATFORM_NAMES,
     platformKeys: PLATFORM_KEYS,
     platformIndex: 0,
-    platformText: PLATFORM_LABELS.dianping,
+    platformText: PLATFORM_NAMES[0],
     // 认领表单
     name: '',
     address: '',
@@ -95,18 +71,30 @@ Page({
     bindUrlDisplay: '',
     // 白名单提示（CONTRACT §1.4 / §6.4）
     allowedDomainText: ALLOWED_DOMAIN_TEXT,
+    // 身份获取三态（CONTRACT §6.3）：'loading' | 'ready' | 'error'；非阻塞横幅，不遮挡表单。
+    authState: 'loading',
     submitting: false,
     binding: false
   },
 
   onLoad: function () {
+    this.loadIdentity();
+  },
+
+  // 身份加载三态：loading 显示提示，ready 静默，error 显示重试（CONTRACT §6.3）
+  loadIdentity: function () {
     var self = this;
+    this.setData({ authState: 'loading' });
     auth.getOpenid().then(function (openid) {
-      self.setData({ openid: openid || '' });
+      self.setData({ openid: openid || '', authState: 'ready' });
     }).catch(function () {
-      // auth.js 声明永不 reject；此处仅兜底提示，绝不自行造 mock openid
-      wx.showToast({ title: '身份获取失败，请重试', icon: 'none' });
+      // auth.js 声明永不 reject；此处仅兜底，绝不自行造 mock openid
+      self.setData({ authState: 'error' });
     });
+  },
+
+  onRetryIdentity: function () {
+    this.loadIdentity();
   },
 
   onInput: function (e) {
@@ -157,12 +145,15 @@ Page({
       var claimedEntityId = (res && res.entityId) || entityId || '';
       self.setData({
         claimState: state || '',
-        claimStateText: CLAIM_STATE_LABELS[state] || state || '已提交',
+        claimStateText: claimStateName(state) || '已提交',
         claimEntityId: claimedEntityId,
         // 认领成功后回填主体 ID，方便紧接着绑定平台入口
         bindEntityId: self.data.bindEntityId || claimedEntityId
       });
       wx.showToast({ title: '认领已提交，待审核', icon: 'success' });
+      // R4 埋点：认领提交成功（merchant_view 为 §7.7 白名单事件；params 不含敏感字段）。
+      // track 内部 try/catch，失败静默、不阻断认领主流程。
+      track('merchant_view', { action: 'claim_submit', entityId: claimedEntityId });
     }).catch(function (err) {
       wx.showToast({ title: (err && err.message) || '认领失败，请重试', icon: 'none' });
     }).then(function () {
@@ -179,14 +170,9 @@ Page({
     var evidence = (d.bindEvidence || '').trim();
     var entityId = ((d.bindEntityId || d.claimEntityId || d.entityId) || '').trim();
 
-    // 前端基础 URL 白名单预校验：非法则显式提示，不提交（CONTRACT §1.4 / §6.4）
+    // 前端 URL 白名单预校验（util 唯一实现，云端白名单为准）：非法则 toast 提示，不提交（CONTRACT §1.4 / §6.4 / §7.8）。
     if (!isAllowedUrl(url)) {
-      wx.showModal({
-        title: '链接不合规',
-        content: '仅支持大众点评(dianping.com)、美团(meituan.com)、淘宝(taobao.com)、抖音(douyin.com)、快手(kuaishou.com)官方域名链接，请修正后重试。',
-        showCancel: false,
-        confirmText: '我知道了'
-      });
+      wx.showToast({ title: URL_HINT, icon: 'none' });
       return;
     }
     if (!entityId) {
@@ -208,7 +194,7 @@ Page({
       var state = binding && binding.bindState;
       self.setData({
         bindState: state || '',
-        bindStateText: BIND_STATE_LABELS[state] || state || '已提交',
+        bindStateText: bindStateName(state) || '已提交',
         bindUrlDisplay: (binding && binding.url) || url
       });
       wx.showToast({ title: '绑定已提交，待核验', icon: 'success' });

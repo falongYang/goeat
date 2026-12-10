@@ -1,0 +1,37 @@
+<!--pages/pricewatch/pricewatch.wxml-->
+<view class="page pricewatch-page">
+  <view class="head">
+    <view class="h1">🔔 降价提醒</view>
+    <view class="muted">订阅后价格低于阈值会通知你 · 共 {{list.length}} 条</view>
+  </view>
+
+  <!-- §6.3 三态：加载骨架 / 空态引导 / 错误重试 -->
+  <block wx:if="{{loadState === 'loading'}}">
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-line long"></view></view>
+    <view class="skeleton-card"><view class="skel-line short"></view><view class="skel-line long"></view></view>
+  </block>
+  <view wx:elif="{{loadState === 'empty'}}" class="state-view">
+    <view class="state-emoji">🔔</view>
+    <view class="state-title">还没有降价提醒</view>
+    <view class="state-desc">去比价页对心仪商家设置价格阈值，降价时第一时间知道</view>
+    <view class="state-retry" bindtap="onGoCompare">去挑商家比价订阅</view>
+  </view>
+  <view wx:elif="{{loadState === 'error'}}" class="state-view">
+    <view class="state-emoji">⚠️</view>
+    <view class="state-title">降价提醒加载失败</view>
+    <view class="state-desc">网络开小差了，请稍后重试</view>
+    <view class="state-retry" bindtap="onRetry">重试</view>
+  </view>
+
+  <block wx:if="{{loadState === 'ready'}}">
+    <view wx:for="{{list}}" wx:key="merchantId" class="card watch-item">
+      <view class="row between">
+        <view class="watch-name">{{item.merchantName}}</view>
+        <view class="watch-state {{item.subscribed ? 'on' : ''}}">{{item.subscribed ? '订阅中' : '已暂停'}}</view>
+      </view>
+      <view class="muted">目标价 ≤ {{item.thresholdText}}<text wx:if="{{item.timeText}}"> · {{item.timeText}}</text></view>
+      <view class="watch-cancel" data-id="{{item.merchantId}}" bindtap="onUnsubscribe">取消订阅</view>
+    </view>
+    <view class="empty">已显示全部降价提醒</view>
+  </block>
+</view>
